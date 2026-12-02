@@ -1,0 +1,232 @@
+@import 'tailwindcss';
+@import './tokens.css';
+@import './choices.css';
+
+@source '../../storage/framework/views/*.php';
+
+@layer base {
+    html {
+        font-family: var(--font-sans);
+        font-size: 14px;
+        line-height: 20px;
+        font-stretch: 100%;
+        color: var(--graphite);
+        background-color: var(--ingot);
+        -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+        min-height: 100dvh;
+        overflow-wrap: anywhere;
+    }
+
+    *,
+    ::after,
+    ::before {
+        border-color: var(--rule);
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--anodize);
+        outline-offset: 2px;
+    }
+
+    [x-cloak] {
+        display: none !important;
+    }
+
+    button:not(:disabled),
+    [role='button']:not(:disabled) {
+        cursor: pointer;
+    }
+}
+
+/* Peran huruf. Lebar huruf melebar hanya untuk judul halaman dan angka besar. */
+@utility type-page-title {
+    font-size: var(--text-page-title);
+    line-height: var(--text-page-title--line-height);
+    font-weight: 600;
+    font-stretch: 112%;
+}
+
+@utility type-section-title {
+    font-size: var(--text-section-title);
+    line-height: var(--text-section-title--line-height);
+    font-weight: 600;
+    font-stretch: 100%;
+}
+
+@utility type-body {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-weight: 400;
+    font-stretch: 100%;
+}
+
+@utility type-small {
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+    font-weight: 400;
+    font-stretch: 100%;
+    color: var(--mill);
+}
+
+@utility type-figure {
+    font-size: var(--text-figure);
+    line-height: var(--text-figure--line-height);
+    font-weight: 650;
+    font-stretch: 118%;
+    font-variant-numeric: tabular-nums;
+}
+
+@utility num {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Tabel (docs 02 bagian 7): header lengket, baris 44 px, angka rata kanan */
+@layer components {
+    .data-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    .data-table th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background-color: var(--sheet);
+        color: var(--mill);
+        font-size: var(--text-small);
+        line-height: var(--text-small--line-height);
+        font-weight: 600;
+        text-align: left;
+        padding: 0 12px;
+        height: 40px;
+        white-space: nowrap;
+        border-bottom: 1px solid var(--rule);
+    }
+
+    .data-table td {
+        height: 44px;
+        padding: 0 12px;
+        border-bottom: 1px solid var(--rule);
+        vertical-align: middle;
+    }
+
+    .data-table tbody tr:last-child td {
+        border-bottom: 0;
+    }
+
+    .data-table th:first-child,
+    .data-table td:first-child {
+        padding-left: 0;
+    }
+
+    .data-table th:last-child,
+    .data-table td:last-child {
+        padding-right: 0;
+    }
+
+    .data-table .num,
+    .data-table th.num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::after,
+    ::before {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/*
+ * Dialog konfirmasi SweetAlert2 (docs 02 bagian 7). Tanpa lapisan @layer supaya
+ * menang atas gaya bawaan pustaka.
+ */
+.swal2-container.swal2-backdrop-show,
+.swal2-container.swal2-noanimation {
+    background: color-mix(in srgb, var(--graphite) 40%, transparent);
+}
+
+.swal2-popup.app-swal {
+    width: 100%;
+    max-width: 28rem;
+    padding: 24px;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: var(--sheet);
+    color: var(--graphite);
+    font-family: inherit;
+    box-shadow: 0 8px 24px rgba(28, 34, 38, 0.16);
+    text-align: left;
+    align-items: stretch;
+}
+
+.swal2-popup.app-swal .app-swal-title {
+    margin: 0;
+    padding: 0;
+    font-size: var(--text-section-title);
+    line-height: var(--text-section-title--line-height);
+    font-weight: 600;
+    text-align: left;
+    color: var(--graphite);
+}
+
+.swal2-popup.app-swal .app-swal-text {
+    margin: 8px 0 0;
+    padding: 0;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    text-align: left;
+    color: var(--graphite);
+}
+
+.swal2-popup.app-swal .app-swal-actions {
+    margin: 24px 0 0;
+    justify-content: flex-end;
+    gap: 8px;
+    width: auto;
+}
+
+.swal2-popup.app-swal .app-swal-btn {
+    height: 40px;
+    margin: 0;
+    padding: 0 16px;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: var(--text-body);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.swal2-popup.app-swal .app-swal-btn-primary {
+    border-color: var(--anodize);
+    background: var(--anodize);
+    color: var(--on-anodize);
+}
+
+.swal2-popup.app-swal .app-swal-btn-secondary {
+    background: var(--sheet);
+    color: var(--graphite);
+}
+
+.swal2-popup.app-swal .app-swal-btn-danger {
+    border-color: var(--critical);
+    background: var(--sheet);
+    color: var(--critical);
+}
+
+.swal2-popup.app-swal .app-swal-btn:focus-visible {
+    outline: 2px solid var(--anodize);
+    outline-offset: 2px;
+    box-shadow: none;
+}

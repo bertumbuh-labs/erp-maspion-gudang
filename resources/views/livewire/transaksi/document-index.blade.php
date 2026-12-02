@@ -1,0 +1,66 @@
+<div>
+    <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <h1 class="type-page-title">{{ $title }}</h1>
+        @can('trx.create')
+            <x-button variant="primary" :href="route($prefix.'.create')">
+                <x-icon name="plus" />
+                Buat {{ strtolower($title) }}
+            </x-button>
+        @endcan
+    </header>
+
+    <x-panel>
+        <div class="mb-4 flex flex-wrap items-end gap-4">
+            <x-input label="Cari" name="search" type="search" wire:model.live.debounce.300ms="search" class="w-full sm:w-72" autocomplete="off" />
+            <x-select label="Status" name="status" wire:model.live="status" class="w-full sm:w-40">
+                <option value="">Semua</option>
+                @foreach ($statuses as $status)
+                    <option value="{{ $status->value }}">{{ $status->label() }}</option>
+                @endforeach
+            </x-select>
+            <x-input label="Bulan" name="month" type="month" wire:model.live="month" class="w-full sm:w-44" />
+            @if ($warehouses->isNotEmpty())
+                <x-select label="Gudang" name="warehouse" wire:model.live="warehouse" class="w-full sm:w-40">
+                    <option value="">Semua</option>
+                    @foreach ($warehouses as $warehouse)
+                        <option value="{{ $warehouse->id }}">{{ $warehouse->code }}</option>
+                    @endforeach
+                </x-select>
+            @endif
+            <p class="type-small ml-auto">{{ $documents->total() }} dokumen</p>
+        </div>
+
+        <x-table :caption="'Daftar '.strtolower($title)">
+            <thead>
+                <tr>
+                    <th scope="col">Nomor</th>
+                    <th scope="col">Tanggal</th>
+                    @foreach ($columns as $column)
+                        <th scope="col" @class(['text-right' => $column['numeric'] ?? false])>{{ $column['label'] }}</th>
+                    @endforeach
+                    <th scope="col">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse ($documents as $document)
+                    <tr wire:key="doc-{{ $document->getKey() }}">
+                        <td class="font-semibold">
+                            <a href="{{ route($prefix.'.edit', $document->getKey()) }}" class="text-anodize underline">{{ $document->doc_no }}</a>
+                        </td>
+                        <td>{{ $document->doc_date->format('d-m-Y') }}</td>
+                        @foreach ($columns as $column)
+                            <td @class(['num text-right' => $column['numeric'] ?? false])>{{ $column['value']($document) ?? '—' }}</td>
+                        @endforeach
+                        <td><x-status :level="$document->status->level()">{{ $document->status->label() }}</x-status></td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="{{ count($columns) + 3 }}" class="text-mill">Belum ada dokumen yang cocok.</td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </x-table>
+
+        <div class="mt-4">{{ $documents->links() }}</div>
+    </x-panel>
+</div>

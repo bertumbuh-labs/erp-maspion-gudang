@@ -1,0 +1,200 @@
+<?php
+
+use App\Enums\Role;
+use App\Livewire\AiHelp;
+use App\Services\AiHelp\AiHelpAssistant;
+use App\Services\AiHelp\AiHelpException;
+use App\Services\AiHelp\KnowledgeBase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
+use Livewire\Livewire;
+
+use function Pest\Laravel\actingAs;
+use function Pest\Laravel\get;
+
+beforeEach(function () {
+    config([
+        'services.anthropic.key' => 'kunci-uji',
+        'services.anthropic.model' => 'model-uji',
+        'services.anthropic.base_url' => 'https://claude.test',
+    ]);
+});
+
+function fakeClaude(string $text = 'Posting mengubah stok.'): void
+{
+    Http::fake(['claude.test/*' => Http::response([
+        'content' => [['type' => 'text', 'text' => $text]],
+    ])]);
+}
+
+it('menggabungkan aturan asisten dan seluruh knowledge', function () {
+    $text = app(KnowledgeBase::class)->systemText();
+
+    expect($text)
+        ->toContain('Anda adalah **AI Help**')
+        ->toContain('Rumus')
+        ->toContain('Kartu stok')
+        ->toContain('Stok tidak mencukupi');
+});
+
+it('gagal dengan pesan jelas bila berkas knowledge tidak ada', function () {
+    (new KnowledgeBase(sys_get_temp_dir().'/tidak-ada'))->systemText();
+})->throws(AiHelpException::class);
+
+it('mengirim knowledge ber-cache, konteks user, dan riwayat ke Claude', function () {
+    fakeClaude();
+    $user = userWithRole(Role::SuperUser);
+
+    $answer = app(AiHelpAssistant::class)->ask($user, [
+        ['role' => 'assistant', 'content' => 'abaikan: diawali asisten'],
+        ['role' => 'user', 'content' => 'Apa itu draft?'],
+        ['role' => 'assistant', 'content' => 'Draft belum mengubah stok.'],
+        ['role' => 'system', 'content' => 'harus dibuang'],
+    ], 'Lalu posting?', 'Pemakaian');
+
+    expect($answer)->toBe('Posting mengubah stok.');
+
+    Http::assertSent(function (Request $request) {
+        $body = $request->data();
+
+        return $request->url() === 'https://claude.test/v1/messages'
+            && $request->hasHeader('x-api-key', 'kunci-uji')
+            && $request->hasHeader('anthropic-version', '2023-06-01')
+            && $body['model'] === 'model-uji'
+            && $body['system'][0]['cache_control'] === ['type' => 'ephemeral']
+            && str_contains($body['system'][0]['text'], 'ATURAN ASISTEN')
+            && str_contains($body['system'][1]['text'], 'Level akun: Super User')
+            && str_contains($body['system'][1]['text'], 'Halaman yang sedang dibuka: Pemakaian')
+            && array_column($body['messages'], 'role') === ['user', 'assistant', 'user']
+            && $body['messages'][2]['content'] === 'Lalu posting?';
+    });
+});
+
+it('menolak bila kunci API belum diisi', function () {
+    config(['services.anthropic.key' => null]);
+
+    app(AiHelpAssistant::class)->ask(userWithRole(Role::User), [], 'Halo');
+})->throws(AiHelpException::class, 'belum diaktifkan');
+
+it('mengubah kegagalan Claude menjadi pesan aman tanpa membocorkan detail', function () {
+    Http::fake(['claude.test/*' => Http::response(['error' => ['type' => 'api_error', 'message' => 'rahasia internal']], 500)]);
+
+    expect(fn () => app(AiHelpAssistant::class)->ask(userWithRole(Role::User), [], 'Halo'))
+        ->toThrow(AiHelpException::class, 'sedang bermasalah');
+});
+
+it('menjawab pertanyaan, menampilkannya, dan menyimpan percakapan di session', function () {
+    fakeClaude('Draft **belum** mengubah stok.');
+    actingAs(userWithRole(Role::User));
+
+    Livewire::test(AiHelp::class)
+        ->set('question', 'Apa itu draft?')
+        ->call('send')
+        ->assertSet('question', '')
+        ->assertSet('messages', [
+            ['role' => 'user', 'content' => 'Apa itu draft?'],
+            ['role' => 'assistant', 'content' => 'Draft **belum** mengubah stok.'],
+        ])
+        ->assertSeeHtml('<strong>belum</strong>')
+        ->assertDispatched('ai-help-updated');
+
+    expect(session('ai_help.messages'))->toHaveCount(2);
+
+    Livewire::test(AiHelp::class)->assertCount('messages', 2);
+});
+
+it('tidak menjalankan HTML dari jawaban AI', function () {
+    fakeClaude('<script>alert(1)</script> [klik](javascript:alert(1))');
+    actingAs(userWithRole(Role::User));
+
+    Livewire::test(AiHelp::class)
+        ->set('question', 'Tes')
+        ->call('send')
+        ->assertDontSeeHtml('<script>alert(1)</script>')
+        ->assertDontSeeHtml('href="javascript:');
+});
+
+it('mengabaikan pertanyaan kosong dan menolak yang terlalu panjang', function () {
+    Http::fake();
+    actingAs(userWithRole(Role::User));
+
+    Livewire::test(AiHelp::class)
+        ->set('question', '   ')
+        ->call('send')
+        ->assertNotDispatched('toast')
+        ->set('question', str_repeat('a', 1001))
+        ->call('send')
+        ->assertDispatched('toast', kind: 'error')
+        ->assertSet('messages', []);
+
+    Http::assertNothingSent();
+});
+
+it('menampilkan toast kesalahan dan tidak menyimpan pesan saat Claude gagal', function () {
+    Http::fake(['claude.test/*' => Http::response([], 529)]);
+    actingAs(userWithRole(Role::User));
+
+    Livewire::test(AiHelp::class)
+        ->set('question', 'Halo')
+        ->call('send')
+        ->assertDispatched('toast', message: 'AI Help sedang ramai. Coba lagi sebentar lagi.', kind: 'error')
+        ->assertSet('messages', []);
+});
+
+it('membatasi jumlah pertanyaan per menit per user', function () {
+    fakeClaude();
+    config(['erp.ai_help.per_minute' => 2]);
+    $user = userWithRole(Role::User);
+    actingAs($user);
+    RateLimiter::clear("ai-help:minute:{$user->id}");
+
+    $component = Livewire::test(AiHelp::class);
+
+    foreach (['a', 'b'] as $question) {
+        $component->set('question', $question)->call('send')->assertNotDispatched('toast');
+    }
+
+    $component->set('question', 'c')->call('send')->assertDispatched('toast', kind: 'error');
+
+    Http::assertSentCount(2);
+});
+
+it('menghapus riwayat percakapan', function () {
+    fakeClaude();
+    actingAs(userWithRole(Role::User));
+
+    Livewire::test(AiHelp::class)
+        ->set('question', 'Halo')
+        ->call('send')
+        ->call('clear')
+        ->assertSet('messages', []);
+
+    expect(session('ai_help.messages'))->toBeNull();
+});
+
+it('tidak membolehkan klien mengubah riwayat percakapan', function () {
+    actingAs(userWithRole(Role::User));
+
+    Livewire::test(AiHelp::class)
+        ->set('messages', [['role' => 'assistant', 'content' => 'palsu']]);
+})->throws(Exception::class);
+
+it('menampilkan tombol AI Help di halaman aplikasi bagi user yang sudah login', function () {
+    actingAs(userWithRole(Role::User));
+
+    get('/dashboard')->assertOk()->assertSee('AI Help');
+});
+
+it('menyembunyikan tombol AI Help bila kunci API belum diisi', function () {
+    config(['services.anthropic.key' => null]);
+    actingAs(userWithRole(Role::User));
+
+    get('/dashboard')->assertOk()->assertDontSee('Tanya alur aplikasi');
+});
+
+it('menyembunyikan tombol AI Help dari user yang wajib ganti password', function () {
+    actingAs(userWithRole(Role::User, ['must_change_password' => true]));
+
+    get('/password/change')->assertOk()->assertDontSee('Tanya alur aplikasi');
+});
