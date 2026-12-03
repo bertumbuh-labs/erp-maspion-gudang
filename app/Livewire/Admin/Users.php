@@ -5,8 +5,8 @@ namespace App\Livewire\Admin;
 use App\Enums\Role;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\UserAccounts;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -66,18 +66,7 @@ class Users extends Component
         $this->email = trim($this->email);
         $this->warehouse_id = $this->warehouse_id ?: null;
 
-        $validated = $this->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'username' => [
-                'required', 'string', 'min:3', 'max:40', 'regex:/^[a-z0-9._-]+$/',
-                Rule::unique('users', 'username')->ignore($this->editingId),
-            ],
-            'email' => ['nullable', 'email', 'max:160', Rule::unique('users', 'email')->ignore($this->editingId)],
-            'role' => ['required', Rule::enum(Role::class)],
-            'warehouse_id' => ['nullable', Rule::exists('md_warehouses', 'id')],
-        ], [
-            'username.regex' => 'Username hanya boleh berisi huruf kecil, angka, titik, garis bawah, dan strip.',
-        ]);
+        $validated = $this->validate(UserAccounts::rules($this->editingId), UserAccounts::messages());
 
         $validated['email'] = $validated['email'] === '' ? null : $validated['email'];
 
@@ -102,7 +91,7 @@ class Users extends Component
             return;
         }
 
-        $temporary = $this->makeTemporaryPassword();
+        $temporary = app(UserAccounts::class)->makeTemporaryPassword();
 
         $user->forceFill(['password' => $temporary, 'must_change_password' => true])->save();
 
@@ -169,18 +158,7 @@ class Users extends Component
      */
     private function createUser(array $data): void
     {
-        $temporary = $this->makeTemporaryPassword();
-
-        $user = User::create([
-            'name' => $data['name'],
-            'username' => $data['username'],
-            'email' => $data['email'],
-            'warehouse_id' => $data['warehouse_id'],
-            'password' => $temporary,
-            'is_active' => true,
-            'must_change_password' => true,
-        ]);
-        $user->assignRole($data['role']);
+        ['user' => $user, 'password' => $temporary] = app(UserAccounts::class)->create($data);
 
         $this->closeDialog();
         $this->tempPassword = $temporary;
@@ -238,25 +216,6 @@ class Users extends Component
     private function activeAdministratorCount(): int
     {
         return User::role(Role::Administrator->value)->where('is_active', true)->count();
-    }
-
-    private function makeTemporaryPassword(): string
-    {
-        $letters = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ';
-        $numbers = '23456789';
-        $pool = $letters.$numbers;
-        $length = 12;
-
-        // Selalu mengandung huruf dan angka, sesuai aturan password.
-        $chars = [$letters[random_int(0, strlen($letters) - 1)], $numbers[random_int(0, strlen($numbers) - 1)]];
-
-        while (count($chars) < $length) {
-            $chars[] = $pool[random_int(0, strlen($pool) - 1)];
-        }
-
-        shuffle($chars);
-
-        return implode('', $chars);
     }
 
     private function resetForm(): void

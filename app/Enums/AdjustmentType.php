@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /**
- * Jenis penyesuaian stok (docs 04 bagian 8). Hanya super user yang boleh memposting.
+ * Jenis penyesuaian stok (docs 04 bagian 8). Hanya super user yang boleh memfinalkan.
  */
 enum AdjustmentType: string
 {

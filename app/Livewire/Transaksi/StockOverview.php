@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Transaksi;
 
+use App\Livewire\Concerns\HandlesWeightUnit;
 use App\Models\Warehouse;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,7 @@ use Livewire\WithPagination;
 #[Layout('layouts.app')]
 class StockOverview extends Component
 {
+    use HandlesWeightUnit;
     use WithPagination;
 
     public const STATUSES = [

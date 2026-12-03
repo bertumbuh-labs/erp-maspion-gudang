@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\WeightUnit;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Number;
 
@@ -23,6 +24,27 @@ final class Fmt
     public static function kg(float $value): string
     {
         return self::signed($value, 0).' kg';
+    }
+
+    /**
+     * Berat sesuai pilihan satuan user (kg atau ton). Nilai masuk selalu dalam kg.
+     * Contoh: 1.245 kg atau 1,245 t.
+     */
+    public static function weight(float $kg, int $kgPrecision = 0): string
+    {
+        return WeightUnit::current()->formatWithSymbol($kg, $kgPrecision);
+    }
+
+    /** Berat tanpa satuan untuk sel tabel, mengikuti pilihan satuan user. */
+    public static function weightNumber(float $kg, int $kgPrecision = 0): string
+    {
+        return WeightUnit::current()->format($kg, $kgPrecision);
+    }
+
+    /** Judul kolom atau isian berat. "Stok good (kg)" menjadi "Stok good (ton)" bila user memilih ton. */
+    public static function weightLabel(string $label): string
+    {
+        return WeightUnit::current()->relabel($label);
     }
 
     /** Daya tahan: bulan, 1 desimal. Contoh: 4,5 bln */

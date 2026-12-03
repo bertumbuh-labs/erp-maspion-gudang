@@ -31,7 +31,7 @@ class AdjustmentIndex extends DocumentIndex
     {
         return [
             ['label' => 'Gudang', 'value' => fn (Adjustment $adjustment) => $adjustment->warehouse->code],
-            ['label' => 'Jenis', 'value' => fn (Adjustment $adjustment) => $adjustment->type->label()],
+            ['label' => 'Jenis', 'sortKey' => 'type', 'value' => fn (Adjustment $adjustment) => $adjustment->type->label()],
             ['label' => 'Baris', 'numeric' => true, 'value' => fn (Adjustment $adjustment) => $adjustment->lines()->count()],
         ];
     }

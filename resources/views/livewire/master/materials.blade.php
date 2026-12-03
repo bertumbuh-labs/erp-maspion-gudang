@@ -90,7 +90,7 @@
                                 —
                             @endif
                         </td>
-                        <td>
+                        <td class="whitespace-nowrap">
                             @if ($material->is_active)
                                 <x-status level="ok">Aktif</x-status>
                             @else
@@ -98,28 +98,17 @@
                             @endif
                         </td>
                         <td>
-                            <div class="flex flex-wrap justify-end gap-2">
-                                <a href="{{ route('master.materials.show', $material) }}" class="inline-flex h-8 items-center rounded-control border border-rule bg-sheet px-3 type-body font-semibold">
+                            <div class="flex flex-nowrap items-center justify-end gap-2">
+                                <a href="{{ route('master.materials.show', $material) }}" class="inline-flex h-8 items-center whitespace-nowrap rounded-control border border-rule bg-sheet px-3 type-body font-semibold">
                                     Detail
                                     <span class="sr-only">{{ $material->code }}</span>
                                 </a>
                                 @can('master.update')
-                                    <x-button wire:click="edit({{ $material->id }})" class="h-8 px-3">
-                                        <x-icon name="pencil" />
-                                        Edit
-                                        <span class="sr-only">{{ $material->code }}</span>
-                                    </x-button>
-                                    <x-button wire:click="toggleActive({{ $material->id }})" class="h-8 px-3">
-                                        {{ $material->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
-                                        <span class="sr-only">{{ $material->code }}</span>
-                                    </x-button>
+                                    <x-icon-button icon="pencil" label="Edit {{ $material->code }}" wire:click="edit({{ $material->id }})" />
+                                    <x-icon-button :icon="$material->is_active ? 'eye-off' : 'eye'" label="{{ $material->is_active ? 'Nonaktifkan' : 'Aktifkan' }} {{ $material->code }}" wire:click="toggleActive({{ $material->id }})" />
                                 @endcan
                                 @can('master.delete')
-                                    <x-button wire:click="delete({{ $material->id }})" confirm="Hapus {{ $material->display_name }}? Bahan yang sudah dipakai tidak bisa dihapus, hanya dinonaktifkan." confirm-title="Hapus bahan" confirm-label="Hapus" confirm-danger class="h-8 px-3">
-                                        <x-icon name="trash-2" />
-                                        Hapus
-                                        <span class="sr-only">{{ $material->code }}</span>
-                                    </x-button>
+                                    <x-icon-button icon="trash-2" label="Hapus {{ $material->code }}" wire:click="delete({{ $material->id }})" confirm="Hapus {{ $material->display_name }}? Bahan yang sudah dipakai tidak bisa dihapus, hanya dinonaktifkan." confirm-title="Hapus bahan" confirm-label="Hapus" confirm-danger />
                                 @endcan
                             </div>
                         </td>
@@ -135,8 +124,10 @@
 
     <x-dialog :show="$showForm" :title="$editingId ? 'Edit bahan' : 'Tambah bahan'" size="max-w-xl">
         <form wire:submit="save" class="flex flex-col gap-4" novalidate>
+            <x-required-note />
+
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <x-select label="Bentuk" name="form" wire:model.live="form" :error="$errors->first('form')">
+                <x-select label="Bentuk" name="form" required wire:model.live="form" :error="$errors->first('form')">
                     @foreach ($forms as $option)
                         <option value="{{ $option->value }}">{{ $option->label() }}</option>
                     @endforeach
@@ -147,28 +138,28 @@
                         <option value="{{ $cast->value }}">{{ $cast->label() }}</option>
                     @endforeach
                 </x-select>
-                <x-select label="Alloy" name="alloy_id" wire:model.live="alloy_id" :error="$errors->first('alloy_id')">
+                <x-select label="Alloy" name="alloy_id" required wire:model.live="alloy_id" :error="$errors->first('alloy_id')">
                     <option value="">Pilih…</option>
                     @foreach ($alloys as $alloy)
                         <option value="{{ $alloy->id }}">{{ $alloy->code }}</option>
                     @endforeach
                 </x-select>
-                <x-select label="Temper" name="temper_id" wire:model.live="temper_id" :error="$errors->first('temper_id')">
+                <x-select label="Temper" name="temper_id" required wire:model.live="temper_id" :error="$errors->first('temper_id')">
                     <option value="">Pilih…</option>
                     @foreach ($tempers as $temper)
                         <option value="{{ $temper->id }}">{{ $temper->code }}</option>
                     @endforeach
                 </x-select>
-                <x-input label="Tebal (mm)" name="thickness_mm" type="number" step="0.01" wire:model.live.debounce.400ms="thickness_mm" :error="$errors->first('thickness_mm')" />
+                <x-input label="Tebal (mm)" name="thickness_mm" required type="number" step="0.01" wire:model.live.debounce.400ms="thickness_mm" :error="$errors->first('thickness_mm')" />
 
                 @if ($formType->usesDiameter())
-                    <x-input label="Diameter (mm)" name="diameter_mm" type="number" step="0.1" wire:model.live.debounce.400ms="diameter_mm" :error="$errors->first('diameter_mm')" />
+                    <x-input label="Diameter (mm)" name="diameter_mm" required type="number" step="0.1" wire:model.live.debounce.400ms="diameter_mm" :error="$errors->first('diameter_mm')" />
                 @endif
                 @if ($formType->usesWidth())
-                    <x-input :label="$formType->usesLength() ? 'Lebar (mm)' : 'Lebar strip (mm)'" name="width_mm" type="number" step="0.1" wire:model.live.debounce.400ms="width_mm" :error="$errors->first('width_mm')" />
+                    <x-input :label="$formType->usesLength() ? 'Lebar (mm)' : 'Lebar strip (mm)'" name="width_mm" required type="number" step="0.1" wire:model.live.debounce.400ms="width_mm" :error="$errors->first('width_mm')" />
                 @endif
                 @if ($formType->usesLength())
-                    <x-input label="Panjang (mm)" name="length_mm" type="number" step="0.1" wire:model.live.debounce.400ms="length_mm" :error="$errors->first('length_mm')" />
+                    <x-input label="Panjang (mm)" name="length_mm" required type="number" step="0.1" wire:model.live.debounce.400ms="length_mm" :error="$errors->first('length_mm')" />
                 @endif
             </div>
 
@@ -208,7 +199,7 @@
                         Isi berat dari timbangan (tanpa rumus)
                     </label>
                     @if ($weight_override)
-                        <x-input label="Berat per lembar (kg)" name="weight_per_piece_kg" type="number" step="0.0001" wire:model="weight_per_piece_kg" :error="$errors->first('weight_per_piece_kg')" class="mt-2" />
+                        <x-input label="Berat per lembar (kg)" name="weight_per_piece_kg" required type="number" step="0.0001" wire:model="weight_per_piece_kg" :error="$errors->first('weight_per_piece_kg')" class="mt-2" />
                     @endif
                 </div>
             @endif

@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 
 /**
- * Pindah bahan antar gudang (docs 04 bagian 7). Dibuat dan diposting oleh user gudang asal.
+ * Pindah bahan antar gudang (docs 04 bagian 7). Dibuat dan difinalkan oleh user gudang asal.
  * Menulis dua gerakan dan tidak dihitung sebagai pemakaian.
  */
 #[Table('trx_transfers')]

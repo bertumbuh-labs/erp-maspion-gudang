@@ -31,10 +31,10 @@
                 <tr>
                     <th scope="col">Gudang</th>
                     <th scope="col">Bahan</th>
-                    <th scope="col" class="text-right">Stok good (kg)</th>
-                    <th scope="col" class="text-right">Reject (kg)</th>
-                    <th scope="col" class="text-right">Order jalan (kg)</th>
-                    <th scope="col" class="text-right">Rata-rata/bulan (kg)</th>
+                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Stok good (kg)') }}</th>
+                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Reject (kg)') }}</th>
+                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Order jalan (kg)') }}</th>
+                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Rata-rata/bulan (kg)') }}</th>
                     <th scope="col" class="text-right">Ketahanan (bulan)</th>
                     <th scope="col">Status</th>
                 </tr>
@@ -48,16 +48,16 @@
                             <a href="{{ route('trx.stock-card', ['gudang' => $row->warehouse_id, 'bahan' => $row->material_id]) }}" class="text-anodize underline">{{ $row->material_name }}</a>
                             <span class="block type-small">{{ $row->material_code }}</span>
                         </td>
-                        <td @class(['num text-right', 'font-semibold text-critical' => (float) $row->stock_good_kg < 0])>{{ number_format((float) $row->stock_good_kg, 0, ',', '.') }}</td>
-                        <td @class(['num text-right', 'text-critical' => (float) $row->stock_reject_kg < 0])>{{ number_format((float) $row->stock_reject_kg, 0, ',', '.') }}</td>
-                        <td class="num text-right">{{ number_format((float) $row->open_order_kg, 0, ',', '.') }}</td>
-                        <td class="num text-right">{{ $row->avg_monthly_kg === null ? '—' : number_format((float) $row->avg_monthly_kg, 0, ',', '.') }}</td>
+                        <td @class(['num text-right', 'font-semibold text-critical' => (float) $row->stock_good_kg < 0])>{{ \App\Support\Fmt::weightNumber((float) $row->stock_good_kg) }}</td>
+                        <td @class(['num text-right', 'text-critical' => (float) $row->stock_reject_kg < 0])>{{ \App\Support\Fmt::weightNumber((float) $row->stock_reject_kg) }}</td>
+                        <td class="num text-right">{{ \App\Support\Fmt::weightNumber((float) $row->open_order_kg) }}</td>
+                        <td class="num text-right">{{ $row->avg_monthly_kg === null ? '—' : \App\Support\Fmt::weightNumber((float) $row->avg_monthly_kg) }}</td>
                         <td class="num text-right">{{ $row->runway_months === null ? '—' : number_format((float) $row->runway_months, 1, ',', '.') }}</td>
                         <td><x-status :level="$level">{{ $label }}</x-status></td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="text-mill">Belum ada stok yang cocok. Stok muncul setelah penerimaan atau saldo awal diposting.</td>
+                        <td colspan="8" class="text-mill">Belum ada stok yang cocok. Stok muncul setelah penerimaan atau saldo awal final.</td>
                     </tr>
                 @endforelse
             </tbody>

@@ -26,10 +26,7 @@
         class="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-rule bg-sheet shadow-overlay sm:w-[420px]"
     >
         <header class="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-rule px-4">
-            <div class="min-w-0">
-                <h2 class="type-section-title">AI Help</h2>
-                <p class="type-small">Tanya alur aplikasi atau minta bantu menghitung</p>
-            </div>
+            <h2 class="type-section-title">AI Help</h2>
             <div class="flex items-center gap-1">
                 @if ($messages !== [])
                     <x-button
@@ -110,7 +107,6 @@
                     Kirim
                 </x-button>
             </div>
-            <p class="mt-2 type-small">Enter untuk kirim, Shift+Enter untuk baris baru. Jawaban AI bisa keliru, cek kembali di aplikasi untuk hal penting.</p>
         </form>
     </section>
 </div>

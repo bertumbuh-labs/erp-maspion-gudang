@@ -40,7 +40,7 @@ function openOrder(int $lineId): object
     return DB::table('vw_open_orders')->where('po_line_id', $lineId)->first();
 }
 
-it('membuat nomor PO dan kiriman tanpa gudang saat posting, dan tidak mengubah stok', function () {
+it('membuat nomor PO dan kiriman tanpa gudang saat finalisasi, dan tidak mengubah stok', function () {
     $this->orders->post($this->po, $this->user);
 
     $shipment = Shipment::create(['supplier_id' => $this->supplier->id, 'shipment_ref' => 'SLPT260915-3', 'doc_date' => '2026-10-25']);
@@ -53,7 +53,7 @@ it('membuat nomor PO dan kiriman tanpa gudang saat posting, dan tidak mengubah s
         ->and(DB::table('trx_stock_ledger')->count())->toBe(0);
 });
 
-it('menolak PO kosong dan kiriman ke PO yang belum diposting', function () {
+it('menolak PO kosong dan kiriman ke PO yang belum final', function () {
     $empty = PurchaseOrder::create(['supplier_id' => $this->supplier->id, 'contract_no' => 'X1', 'doc_date' => '2026-08-19', 'currency' => 'USD']);
 
     expect(fn () => $this->orders->post($empty, $this->user))->toThrow(StockException::class, 'belum punya baris');
@@ -61,7 +61,7 @@ it('menolak PO kosong dan kiriman ke PO yang belum diposting', function () {
     $shipment = Shipment::create(['supplier_id' => $this->supplier->id, 'shipment_ref' => 'S1', 'doc_date' => '2026-10-25']);
     $shipment->lines()->create(['po_line_id' => $this->aaLine->id, 'material_id' => $this->material->id, 'warehouse_id' => $this->aa->id, 'packing_list_kg' => 100]);
 
-    expect(fn () => $this->orders->post($shipment, $this->user))->toThrow(StockException::class, 'PO yang sudah diposting');
+    expect(fn () => $this->orders->post($shipment, $this->user))->toThrow(StockException::class, 'PO yang sudah final');
 });
 
 it('menghitung sisa order dengan memperhitungkan penerimaan sebelum go-live, penerimaan, reject, dan tutup sisa', function () {

@@ -56,6 +56,13 @@ abstract class MasterPage extends Component
         return ['code', 'name'];
     }
 
+    /**
+     * Kondisi pencarian tambahan (misalnya lewat relasi), digabung dengan OR bersama kolom pencarian.
+     *
+     * @param  Builder<Model>  $query
+     */
+    protected function extendSearch(Builder $query, string $term): void {}
+
     /** @return list<string> */
     protected function relations(): array
     {
@@ -250,6 +257,8 @@ abstract class MasterPage extends Component
                     foreach ($this->searchColumns() as $column) {
                         $inner->orWhere($column, 'ilike', $term);
                     }
+
+                    $this->extendSearch($inner, trim($this->search));
                 });
             })
             ->orderBy($this->orderColumn());

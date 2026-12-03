@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Table('md_product_components')]
-#[Fillable(['product_id', 'component', 'material_id', 'pieces_per_unit', 'scrap_pct', 'notes'])]
+#[Fillable(['product_id', 'division_id', 'component', 'material_id', 'pieces_per_unit', 'scrap_pct', 'notes'])]
 class ProductComponent extends Model
 {
     /** @use HasFactory<ProductComponentFactory> */
@@ -25,6 +25,19 @@ class ProductComponent extends Model
             'pieces_per_unit' => 'decimal:2',
             'scrap_pct' => 'decimal:2',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Divisi pembuat produk ikut tercatat begitu BOM divisi itu dibuat (docs 03 bagian 4.8).
+        static::created(function (self $component): void {
+            $component->product->divisions()->syncWithoutDetaching([$component->division_id]);
+        });
+    }
+
+    public function division(): BelongsTo
+    {
+        return $this->belongsTo(Division::class);
     }
 
     public function product(): BelongsTo

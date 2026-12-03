@@ -3,6 +3,8 @@
 namespace App\Livewire\Master;
 
 use App\Enums\MovementClass;
+use App\Enums\WeightUnit;
+use App\Livewire\Concerns\HandlesWeightUnit;
 use App\Models\Material;
 use App\Models\MaterialStockParam;
 use App\Models\Supplier;
@@ -15,6 +17,8 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class MaterialDetail extends Component
 {
+    use HandlesWeightUnit;
+
     #[Locked]
     public int $materialId;
 
@@ -57,8 +61,8 @@ class MaterialDetail extends Component
         $this->editingId = $param->id;
         $this->warehouse_id = $param->warehouse_id;
         $this->movement_class = $param->movement_class->value;
-        $this->buffer_kg = (string) $param->buffer_kg;
-        $this->order_multiple_kg = $param->order_multiple_kg === null ? '' : (string) $param->order_multiple_kg;
+        $this->buffer_kg = $this->unit()->inputFromKg((string) $param->buffer_kg);
+        $this->order_multiple_kg = $param->order_multiple_kg === null ? '' : $this->unit()->inputFromKg((string) $param->order_multiple_kg);
         $this->preferred_supplier_id = $param->preferred_supplier_id;
         $this->showForm = true;
     }
@@ -66,6 +70,8 @@ class MaterialDetail extends Component
     public function save(): void
     {
         $this->authorizeUpdate();
+
+        $max = $this->unit()->fromKg(9999999);
 
         $validated = $this->validate([
             'warehouse_id' => [
@@ -75,8 +81,8 @@ class MaterialDetail extends Component
                     ->ignore($this->editingId),
             ],
             'movement_class' => ['required', Rule::enum(MovementClass::class)],
-            'buffer_kg' => ['required', 'numeric', 'min:0', 'max:9999999'],
-            'order_multiple_kg' => ['nullable', 'numeric', 'gt:0', 'max:9999999'],
+            'buffer_kg' => ['required', 'numeric', 'min:0', 'max:'.$max],
+            'order_multiple_kg' => ['nullable', 'numeric', 'gt:0', 'max:'.$max],
             'preferred_supplier_id' => ['nullable', 'exists:md_suppliers,id'],
         ], [
             'warehouse_id.unique' => 'Parameter untuk gudang ini sudah ada. Edit yang lama.',
@@ -87,8 +93,8 @@ class MaterialDetail extends Component
         $data = [
             'warehouse_id' => (int) $validated['warehouse_id'],
             'movement_class' => $validated['movement_class'],
-            'buffer_kg' => $validated['buffer_kg'],
-            'order_multiple_kg' => $validated['order_multiple_kg'] === '' ? null : $validated['order_multiple_kg'],
+            'buffer_kg' => $this->unit()->inputToKg($validated['buffer_kg']),
+            'order_multiple_kg' => blank($validated['order_multiple_kg']) ? null : $this->unit()->inputToKg($validated['order_multiple_kg']),
             'preferred_supplier_id' => $validated['preferred_supplier_id'] ?: null,
         ];
 
@@ -124,11 +130,17 @@ class MaterialDetail extends Component
         return view('livewire.master.material-detail', [
             'material' => $material,
             'params' => $material->stockParams()->with(['warehouse', 'preferredSupplier'])->get()->sortBy('warehouse.code'),
-            'components' => $material->components()->with('product.division')->get(),
+            'components' => $material->components()->with(['product', 'division'])->get(),
             'warehouses' => Warehouse::active()->orderBy('code')->get(),
             'suppliers' => Supplier::active()->orderBy('code')->get(),
             'classes' => MovementClass::cases(),
         ])->title($material->display_name);
+    }
+
+    protected function convertWeightInputs(WeightUnit $from, WeightUnit $to): void
+    {
+        $this->buffer_kg = $from->convertInputTo($to, $this->buffer_kg);
+        $this->order_multiple_kg = $from->convertInputTo($to, $this->order_multiple_kg);
     }
 
     private function resetForm(): void

@@ -34,6 +34,7 @@ class Shipment extends Model
             'eta_date' => 'date',
             'arrival_date' => 'date',
             'status' => DocumentStatus::class,
+            'mcp_draft' => 'boolean',
             'posted_at' => 'datetime',
             'voided_at' => 'datetime',
         ];

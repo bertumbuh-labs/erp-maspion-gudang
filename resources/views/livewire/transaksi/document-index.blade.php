@@ -30,15 +30,20 @@
             <p class="type-small ml-auto">{{ $documents->total() }} dokumen</p>
         </div>
 
-        <x-table :caption="'Daftar '.strtolower($title)">
+        <x-table :caption="'Daftar '.strtolower($title).', bisa diurutkan lewat header kolom'">
             <thead>
                 <tr>
-                    <th scope="col">Nomor</th>
-                    <th scope="col">Tanggal</th>
+                    @include('livewire.transaksi.partials.sortable-header', ['key' => 'doc_no', 'label' => 'Nomor'])
+                    @include('livewire.transaksi.partials.sortable-header', ['key' => 'doc_date', 'label' => 'Tanggal'])
+                    @include('livewire.transaksi.partials.sortable-header', ['key' => 'created_at', 'label' => 'Diinput'])
                     @foreach ($columns as $column)
-                        <th scope="col" @class(['text-right' => $column['numeric'] ?? false])>{{ $column['label'] }}</th>
+                        @if (isset($column['sortKey']))
+                            @include('livewire.transaksi.partials.sortable-header', ['key' => $column['sortKey'], 'label' => $column['label'], 'numeric' => $column['numeric'] ?? false])
+                        @else
+                            <th scope="col" @class(['text-right' => $column['numeric'] ?? false])>{{ $column['label'] }}</th>
+                        @endif
                     @endforeach
-                    <th scope="col">Status</th>
+                    @include('livewire.transaksi.partials.sortable-header', ['key' => 'status', 'label' => 'Status'])
                 </tr>
             </thead>
             <tbody>
@@ -48,6 +53,7 @@
                             <a href="{{ route($prefix.'.edit', $document->getKey()) }}" class="text-anodize underline">{{ $document->doc_no }}</a>
                         </td>
                         <td>{{ $document->doc_date->format('d-m-Y') }}</td>
+                        <td class="whitespace-nowrap">{{ $document->created_at?->format('d-m-Y H:i') ?? '—' }}</td>
                         @foreach ($columns as $column)
                             <td @class(['num text-right' => $column['numeric'] ?? false])>{{ $column['value']($document) ?? '—' }}</td>
                         @endforeach
@@ -55,7 +61,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ count($columns) + 3 }}" class="text-mill">Belum ada dokumen yang cocok.</td>
+                        <td colspan="{{ count($columns) + 4 }}" class="text-mill">Belum ada dokumen yang cocok.</td>
                     </tr>
                 @endforelse
             </tbody>

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Table('md_divisions')]
@@ -25,7 +26,7 @@ class Division extends Model
 
     protected function usageRelations(): array
     {
-        return ['machines', 'products', 'issues', 'purchaseOrderLines'];
+        return ['machines', 'products', 'issues', 'productionReturns', 'purchaseOrderLines'];
     }
 
     public function warehouse(): BelongsTo
@@ -38,14 +39,21 @@ class Division extends Model
         return $this->hasMany(Machine::class);
     }
 
-    public function products(): HasMany
+    public function products(): BelongsToMany
     {
-        return $this->hasMany(Product::class);
+        return $this->belongsToMany(Product::class, 'md_product_divisions')
+            ->withPivot('is_active')
+            ->withTimestamps();
     }
 
     public function issues(): HasMany
     {
         return $this->hasMany(Issue::class);
+    }
+
+    public function productionReturns(): HasMany
+    {
+        return $this->hasMany(ProductionReturn::class);
     }
 
     public function purchaseOrderLines(): HasMany

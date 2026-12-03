@@ -10,9 +10,9 @@ Semua isi ditulis dalam bahasa Indonesia dan mengikuti istilah yang tampil di la
 |---|---|---|
 | `01_PANDUAN_UMUM.md` | Gambaran aplikasi, menu, level user, login, ganti password, istilah, status dokumen | Pertanyaan dasar: "siapa boleh apa", "cara login", "arti istilah" |
 | `02_MASTER_DATA.md` | Gudang, divisi, supplier, alloy, temper, bahan baku, parameter stok, mesin, produk, BOM | "Cara menambah bahan baru", "kenapa tidak bisa dihapus" |
-| `03_ALUR_TRANSAKSI.md` | Langkah demi langkah PO, Kiriman, Penerimaan, Pemakaian, Transfer, Opname & koreksi | "Cara mencatat ...", "isi kolom ini apa" |
+| `03_ALUR_TRANSAKSI.md` | Langkah demi langkah PO, Kiriman, Penerimaan, Pemakaian, Transfer, Konversi bahan, Opname & koreksi | "Cara mencatat ...", "isi kolom ini apa" |
 | `04_STOK_DAN_PERHITUNGAN.md` | Stok, kartu stok, daya tahan stok, titik order ulang, sisa order, berat bahan, contoh hitung | Semua pertanyaan angka dan rumus |
-| `05_PERIODE_BATAL_EDIT.md` | Kunci periode, batal (void), edit dokumen posted, stok minus, audit, akhir bulan | "Dokumen salah tapi sudah diposting", "periode terkunci" |
+| `05_PERIODE_BATAL_EDIT.md` | Kunci periode, batal (void), edit dokumen final, stok minus, audit, akhir bulan | "Dokumen salah tapi sudah final", "periode terkunci" |
 | `06_TANYA_JAWAB_DAN_MASALAH.md` | Pesan error yang sering muncul dan solusinya, pertanyaan yang sering diajukan | Pemecahan masalah |
 | `07_ATURAN_ASISTEN_AI.md` | Cara AI Help harus menjawab, batasan, kapan mengarahkan ke administrator | Dipasang paling atas pada system prompt |
 

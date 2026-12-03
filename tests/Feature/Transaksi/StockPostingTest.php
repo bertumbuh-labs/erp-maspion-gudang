@@ -31,7 +31,7 @@ it('tidak mengubah stok selama dokumen masih draft', function () {
         ->and(stockOf($this->warehouse, $this->material))->toBe(0.0);
 });
 
-it('menulis buku stok dan membuat nomor final saat posting', function () {
+it('menulis buku stok dan membuat nomor final saat finalisasi', function () {
     $receipt = draftReceipt($this->warehouse, $this->material, 1000, '2026-12-01');
 
     expect($receipt->doc_no)->toStartWith('DRAFT-');
@@ -73,7 +73,7 @@ it('memisahkan stok good dan reject', function () {
         ->and(stockOf($this->warehouse, $this->material, StockStatus::Reject))->toBe(200.0);
 });
 
-it('tidak bisa memposting dokumen kosong atau dua kali', function () {
+it('tidak bisa memfinalkan dokumen kosong atau dua kali', function () {
     $empty = Receipt::create(['warehouse_id' => $this->warehouse->id, 'doc_date' => '2026-12-01', 'source' => 'other']);
 
     expect(fn () => stockPoster()->post($empty, $this->user))->toThrow(StockException::class, 'belum punya baris');
@@ -103,7 +103,7 @@ it('mengecek stok minus di setiap tanggal sejak dokumen, bukan hanya saldo hari 
     expect(fn () => stockPoster()->post($issue, $this->user))->toThrow(StockException::class, '2026-12-05');
 });
 
-it('mengizinkan super user memposting stok minus dengan alasan', function () {
+it('mengizinkan super user memfinalkan stok minus dengan alasan', function () {
     $issue = draftIssue($this->warehouse, $this->division, $this->material, 50);
 
     stockPoster()->post($issue, $this->superUser, 'Penerimaan belum diinput');
@@ -242,7 +242,7 @@ it('membatasi user gudang hanya pada gudangnya sendiri', function () {
     expect($receipt->status)->toBe(DocumentStatus::Posted);
 });
 
-it('hanya super user yang memposting opname dan koreksi', function () {
+it('hanya super user yang memfinalkan opname dan koreksi', function () {
     $adjustment = Adjustment::create(['warehouse_id' => $this->warehouse->id, 'doc_date' => '2026-12-01', 'type' => AdjustmentType::Opening]);
     $adjustment->lines()->create(['material_id' => $this->material->id, 'stock_status' => 'good', 'counted_kg' => 5000]);
 
@@ -254,7 +254,7 @@ it('hanya super user yang memposting opname dan koreksi', function () {
         ->and(stockOf($this->warehouse, $this->material))->toBe(5000.0);
 });
 
-it('menghitung ulang stok sistem saat opname diposting, bukan saat dibuat', function () {
+it('menghitung ulang stok sistem saat opname difinalkan, bukan saat dibuat', function () {
     $count = Adjustment::create(['warehouse_id' => $this->warehouse->id, 'doc_date' => '2026-12-10', 'type' => AdjustmentType::StockCount]);
     $count->lines()->create(['material_id' => $this->material->id, 'stock_status' => 'good', 'counted_kg' => 900]);
 

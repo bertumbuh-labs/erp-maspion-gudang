@@ -12,9 +12,12 @@
         @endif
 
         <form wire:submit="save" class="flex flex-col gap-4" novalidate>
+            <x-required-note />
+
             <x-input
                 label="Password saat ini"
                 name="current_password"
+                required
                 type="password"
                 wire:model="current_password"
                 autocomplete="current-password"
@@ -25,6 +28,7 @@
             <x-input
                 label="Password baru"
                 name="new_password"
+                required
                 type="password"
                 wire:model="new_password"
                 autocomplete="new-password"
@@ -35,6 +39,7 @@
             <x-input
                 label="Ulangi password baru"
                 name="new_password_confirmation"
+                required
                 type="password"
                 wire:model="new_password_confirmation"
                 autocomplete="new-password"

@@ -3,6 +3,8 @@
 namespace App\Livewire\Transaksi;
 
 use App\Enums\DocumentStatus;
+use App\Enums\WeightUnit;
+use App\Livewire\Concerns\HandlesWeightUnit;
 use App\Models\Division;
 use App\Models\Material;
 use App\Models\PurchaseOrder;
@@ -12,6 +14,7 @@ use App\Models\Warehouse;
 use App\Services\Orders\OrderDocuments;
 use App\Services\Stock\PeriodLock;
 use App\Services\Stock\StockPoster;
+use App\Support\FieldRules;
 use App\Support\StockException;
 use App\Support\WarehouseAccess;
 use BackedEnum;
@@ -27,19 +30,26 @@ use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
- * Dasar halaman dokumen transaksi (docs 04 bagian 13): header, baris, simpan draft, posting,
- * edit dokumen posted, batal, dan hapus draft. Setiap jenis dokumen hanya mendeklarasikan
+ * Dasar halaman dokumen transaksi (docs 04 bagian 13): header, baris, simpan draft, finalisasi,
+ * edit dokumen final, batal, dan hapus draft. Setiap jenis dokumen hanya mendeklarasikan
  * kolom header dan barisnya; aturan bisnis ada di StockPoster dan OrderDocuments.
  *
  * Spesifikasi kolom: name, label, type (text, number, date, select, textarea, material),
  * rules (array atau Closure menerima header), options (array atau Closure), step, hint,
  * default (nilai simpan bila kosong), visible (Closure menerima header), lockedWhenSaved, live.
+ * Tanda wajib diisi (bintang merah) dibaca otomatis dari `rules`.
+ *
+ * Kolom berat (type number, nama berakhiran `_kg`) disimpan di database dalam kg, tetapi isiannya
+ * di layar mengikuti satuan pilihan user (kg atau ton). Label "(kg)" ikut berganti, batas `max`
+ * ikut diskalakan, dan nilai diubah ke kg hanya saat disimpan.
  *
  * @phpstan-type Field array{name: string, label: string, type?: string, rules?: list<mixed>, options?: array<int|string, string>|Closure, step?: string, hint?: string, visible?: Closure, lockedWhenSaved?: bool}
  */
 #[Layout('layouts.app')]
 abstract class DocumentForm extends Component
 {
+    use HandlesWeightUnit;
+
     #[Locked]
     public ?int $documentId = null;
 
@@ -52,10 +62,10 @@ abstract class DocumentForm extends Component
     /** @var list<array<string, mixed>> */
     public array $lines = [];
 
-    /** Alasan membatalkan dokumen posted. */
+    /** Alasan membatalkan dokumen final. */
     public string $reason = '';
 
-    /** Alasan posting yang membuat stok minus (hanya super user). */
+    /** Alasan finalisasi yang membuat stok minus (hanya super user). */
     public string $negativeReason = '';
 
     /** @return class-string<Model> */
@@ -211,7 +221,7 @@ abstract class DocumentForm extends Component
     {
         $this->guard(function (): void {
             if ($this->documentId !== null && $this->status !== 'draft') {
-                throw new StockException('Hanya dokumen draft yang bisa diposting.');
+                throw new StockException('Hanya dokumen draft yang bisa difinalkan.');
             }
 
             abort_unless($this->canPost(), 403);
@@ -227,7 +237,7 @@ abstract class DocumentForm extends Component
                 }
             } catch (StockException $exception) {
                 if ($this->documentId === null) {
-                    session()->flash('status', 'Draft tersimpan, tetapi belum diposting: '.$exception->getMessage());
+                    session()->flash('status', 'Draft tersimpan, tetapi belum final: '.$exception->getMessage());
                     $this->redirectRoute($this->routePrefix().'.edit', ['document' => $document->getKey()]);
 
                     return;
@@ -236,7 +246,7 @@ abstract class DocumentForm extends Component
                 throw $exception;
             }
 
-            $this->finish($document, 'Dokumen diposting dengan nomor '.$document->doc_no.'.');
+            $this->finish($document, 'Dokumen difinalkan dengan nomor '.$document->doc_no.'.');
         });
     }
 
@@ -267,7 +277,7 @@ abstract class DocumentForm extends Component
             abort_unless($this->canEdit(), 403);
 
             if (! $document->isDraft()) {
-                throw new StockException('Hanya draft yang bisa dihapus. Dokumen posted dibatalkan, bukan dihapus.');
+                throw new StockException('Hanya draft yang bisa dihapus. Dokumen final dibatalkan, bukan dihapus.');
             }
 
             $this->assertWriteAccess($document);
@@ -306,7 +316,18 @@ abstract class DocumentForm extends Component
             'isStockDocument' => $this->isStockDocument(),
             'extraView' => $this->extraView(),
             'extra' => $this->extraData(),
+            'exportLinks' => $this->exportLinks(),
         ])->title($this->title());
+    }
+
+    /**
+     * Tautan unduh untuk dokumen final, misalnya PDF dan Excel order untuk supplier.
+     *
+     * @return list<array{label: string, url: string, icon: string}>
+     */
+    protected function exportLinks(): array
+    {
+        return [];
     }
 
     protected function isStockDocument(): bool
@@ -345,7 +366,7 @@ abstract class DocumentForm extends Component
     }
 
     /**
-     * Simpan header dan baris. Dokumen posted yang mengubah stok dibuat ulang lewat jurnal pembalik.
+     * Simpan header dan baris. Dokumen final yang mengubah stok dibuat ulang lewat jurnal pembalik.
      */
     protected function persist(): Model
     {
@@ -381,6 +402,11 @@ abstract class DocumentForm extends Component
 
     protected function write(Model $document): Model
     {
+        // Draft buatan Claude yang disimpan manusia tidak lagi boleh diubah lewat tool MCP.
+        if ($document->exists && $document->getAttribute('mcp_draft') === true) {
+            $document->setAttribute('mcp_draft', false);
+        }
+
         $document->fill($this->headerAttributes())->save();
         $this->syncLines($document);
 
@@ -443,7 +469,11 @@ abstract class DocumentForm extends Component
     {
         $value = is_string($value) ? trim($value) : $value;
 
-        return $value === '' || $value === null ? ($field['default'] ?? null) : $value;
+        if ($value === '' || $value === null) {
+            return $field['default'] ?? null;
+        }
+
+        return $this->isWeightField($field) ? $this->unit()->inputToKg((string) $value) : $value;
     }
 
     private function finish(Model $document, string $message): void
@@ -510,6 +540,10 @@ abstract class DocumentForm extends Component
 
         $text = (string) $value;
 
+        if ($this->isWeightField($field)) {
+            return $this->unit()->inputFromKg($text);
+        }
+
         if (($field['type'] ?? 'text') === 'number' && str_contains($text, '.')) {
             return rtrim(rtrim($text, '0'), '.');
         }
@@ -547,7 +581,7 @@ abstract class DocumentForm extends Component
         $perPiece = (float) Material::query()->whereKey((int) $line['material_id'])->value('weight_per_piece_kg');
 
         if ($perPiece > 0) {
-            $this->lines[$index][$weight] = (string) round($pieces * $perPiece, 3);
+            $this->lines[$index][$weight] = $this->unit()->inputFromKg((string) round($pieces * $perPiece, 3));
             $this->lines[$index]['_suggested'] = true;
         }
     }
@@ -582,6 +616,9 @@ abstract class DocumentForm extends Component
                 $field['options'] = ($field['options'])($this);
             }
 
+            $field['label'] = $this->fieldLabel($field);
+            $field['required'] = FieldRules::isRequired($this->fieldRules($field));
+
             return $field;
         }, $fields);
     }
@@ -615,8 +652,66 @@ abstract class DocumentForm extends Component
         }
 
         $rules = $field['rules'] ?? ['nullable'];
+        $rules = $rules instanceof Closure ? $rules($this->header) : $rules;
 
-        return $rules instanceof Closure ? $rules($this->header) : $rules;
+        return $this->isWeightField($field) ? $this->scaleWeightRules($rules) : $rules;
+    }
+
+    /**
+     * Batas `max` dan `min` ditulis dalam kg. Bila isian memakai ton, batasnya ikut dibagi 1.000.
+     *
+     * @param  list<mixed>  $rules
+     * @return list<mixed>
+     */
+    private function scaleWeightRules(array $rules): array
+    {
+        if (! $this->unit()->isTon()) {
+            return $rules;
+        }
+
+        return array_map(function (mixed $rule): mixed {
+            if (is_string($rule) && preg_match('/^(max|min):(\d+(?:\.\d+)?)$/', $rule, $match) === 1) {
+                return $match[1].':'.$this->unit()->fromKg((float) $match[2]);
+            }
+
+            return $rule;
+        }, $rules);
+    }
+
+    /** @param  array<string, mixed>  $field */
+    protected function isWeightField(array $field): bool
+    {
+        return ($field['type'] ?? 'text') === 'number' && str_ends_with((string) $field['name'], '_kg');
+    }
+
+    /** @param  array<string, mixed>  $field */
+    private function fieldLabel(array $field): string
+    {
+        return $this->isWeightField($field) ? $this->unit()->relabel($field['label']) : $field['label'];
+    }
+
+    /** Isi kolom berat di satuan layar menjadi kg untuk perhitungan di server. */
+    protected function kgFromInput(mixed $value): float
+    {
+        return $this->unit()->toKg((float) $value);
+    }
+
+    protected function convertWeightInputs(WeightUnit $from, WeightUnit $to): void
+    {
+        $convert = function (array $fields, array $values) use ($from, $to): array {
+            foreach ($fields as $field) {
+                $name = $field['name'];
+
+                if ($this->isWeightField($field) && is_string($values[$name] ?? null)) {
+                    $values[$name] = $from->convertInputTo($to, $values[$name]);
+                }
+            }
+
+            return $values;
+        };
+
+        $this->header = $convert($this->headerFields(), $this->header);
+        $this->lines = array_map(fn (array $line) => $convert($this->lineFields(), $line), $this->lines);
     }
 
     /** @return array<string, string> */
@@ -634,11 +729,11 @@ abstract class DocumentForm extends Component
         $attributes = [];
 
         foreach ($this->headerFields() as $field) {
-            $attributes['header.'.$field['name']] = Str::lower($field['label']);
+            $attributes['header.'.$field['name']] = Str::lower($this->fieldLabel($field));
         }
 
         foreach ($this->lineFields() as $field) {
-            $attributes['lines.*.'.$field['name']] = Str::lower($field['label']);
+            $attributes['lines.*.'.$field['name']] = Str::lower($this->fieldLabel($field));
         }
 
         return $attributes;
@@ -730,6 +825,6 @@ abstract class DocumentForm extends Component
 
     protected function kg(float $value): string
     {
-        return number_format($value, 3, ',', '.').' kg';
+        return $this->unit()->formatWithSymbol($value, 3);
     }
 }

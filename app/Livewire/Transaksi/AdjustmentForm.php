@@ -10,7 +10,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * Saldo awal, opname, koreksi, afalan, dan pindah status (docs 04 bagian 8).
- * Semua user boleh membuat draft; hanya super user dan administrator yang memposting.
+ * Semua user boleh membuat draft; hanya super user dan administrator yang memfinalkan.
  */
 class AdjustmentForm extends DocumentForm
 {
@@ -96,7 +96,7 @@ class AdjustmentForm extends DocumentForm
         $text = 'Stok sistem pada tanggal ini: '.$this->kg($system);
 
         if ($this->typeOf($this->header)?->usesCount() && filled($line['counted_kg'] ?? null)) {
-            $text .= '. Selisih: '.$this->kg((float) $line['counted_kg'] - $system);
+            $text .= '. Selisih: '.$this->kg($this->kgFromInput($line['counted_kg']) - $system);
         }
 
         return $text;

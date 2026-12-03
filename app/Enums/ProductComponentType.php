@@ -12,6 +12,10 @@ enum ProductComponentType: string
     case Strainer = 'strainer';
     case Base = 'base';
     case Handle = 'handle';
+    case Middle = 'middle';
+    case Bottom = 'bottom';
+    case Tray = 'tray';
+    case Spout = 'spout';
     case Other = 'other';
 
     public function label(): string
@@ -22,6 +26,10 @@ enum ProductComponentType: string
             self::Strainer => 'Sarangan',
             self::Base => 'Pantat',
             self::Handle => 'Pegangan',
+            self::Middle => 'Tengahan',
+            self::Bottom => 'Bawahan',
+            self::Tray => 'Lepek',
+            self::Spout => 'Mulut teko',
             self::Other => 'Lainnya',
         };
     }

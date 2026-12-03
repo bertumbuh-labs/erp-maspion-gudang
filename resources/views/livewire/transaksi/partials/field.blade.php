@@ -2,6 +2,7 @@
     $type = $field['type'] ?? 'text';
     $id = 'f-'.str_replace('.', '-', $model);
     $hideLabel ??= false;
+    $required = (bool) ($field['required'] ?? false);
     $live = $field['live'] ?? false;
     $noOptions = isset($field['emptyText']) && empty($field['options'] ?? []);
     $inputClasses = 'w-full rounded-control border bg-sheet px-3 type-body text-graphite disabled:bg-ingot disabled:text-mill '.($error ? 'border-critical' : 'border-rule');
@@ -9,7 +10,7 @@
 
 <div>
     @unless ($hideLabel)
-        <label for="{{ $id }}" class="mb-1 block type-body font-semibold">{{ $field['label'] }}</label>
+        <label for="{{ $id }}" class="mb-1 block type-body font-semibold">{{ $field['label'] }}@if ($required) <x-required-mark />@endif</label>
     @endunless
 
     @if ($type === 'material')
@@ -34,6 +35,7 @@
                 @disabled($selectDisabled)
                 @if ($hideLabel) aria-label="{{ $field['label'] }}" @endif
                 @if ($error) aria-invalid="true" @endif
+                @if ($required) aria-required="true" @endif
             >
                 <option value="" @selected($current === '')>{{ $noOptions ? $field['emptyText'] : ($field['placeholder'] ?? 'Pilih…') }}</option>
                 @foreach ($options as $value => $label)
@@ -49,6 +51,7 @@
             @disabled($disabled)
             @if ($hideLabel) aria-label="{{ $field['label'] }}" @endif
             @if ($error) aria-invalid="true" @endif
+            @if ($required) aria-required="true" @endif
             class="py-2 {{ $inputClasses }}"
         ></textarea>
     @else
@@ -62,6 +65,7 @@
                 autocomplete="off"
                 @if ($hideLabel) aria-label="{{ $field['label'] }}" @endif
                 @if ($error) aria-invalid="true" @endif
+                @if ($required) aria-required="true" @endif
                 class="h-10 {{ $inputClasses }} {{ $type === 'number' ? 'text-right num' : '' }}"
             >
         @else
@@ -74,6 +78,7 @@
                 autocomplete="off"
                 @if ($hideLabel) aria-label="{{ $field['label'] }}" @endif
                 @if ($error) aria-invalid="true" @endif
+                @if ($required) aria-required="true" @endif
                 class="h-10 {{ $inputClasses }} {{ $type === 'number' ? 'text-right num' : '' }}"
             >
         @endif

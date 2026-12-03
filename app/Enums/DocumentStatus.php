@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /**
- * Status dokumen transaksi (docs 04 bagian 2): draft, posted, void.
+ * Status dokumen transaksi (docs 04 bagian 2): draft, final (kode `posted`), batal (kode `void`).
  */
 enum DocumentStatus: string
 {
@@ -15,7 +15,7 @@ enum DocumentStatus: string
     {
         return match ($this) {
             self::Draft => 'Draft',
-            self::Posted => 'Posted',
+            self::Posted => 'Final',
             self::Void => 'Batal',
         };
     }

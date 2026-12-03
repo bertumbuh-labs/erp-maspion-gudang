@@ -3,6 +3,7 @@
 namespace App\Livewire\Transaksi;
 
 use App\Models\Transfer;
+use App\Support\Fmt;
 use Illuminate\Database\Eloquent\Builder;
 
 class TransferIndex extends DocumentIndex
@@ -37,7 +38,7 @@ class TransferIndex extends DocumentIndex
         return [
             ['label' => 'Asal', 'value' => fn (Transfer $transfer) => $transfer->fromWarehouse->code],
             ['label' => 'Tujuan', 'value' => fn (Transfer $transfer) => $transfer->toWarehouse->code],
-            ['label' => 'Total (kg)', 'numeric' => true, 'value' => fn (Transfer $transfer) => number_format((float) $transfer->lines()->sum('qty_kg'), 0, ',', '.')],
+            ['label' => Fmt::weightLabel('Total (kg)'), 'numeric' => true, 'value' => fn (Transfer $transfer) => Fmt::weightNumber((float) $transfer->lines()->sum('qty_kg'))],
         ];
     }
 

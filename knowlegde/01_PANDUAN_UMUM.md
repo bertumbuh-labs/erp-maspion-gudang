@@ -20,6 +20,7 @@ Alamat aplikasi: `https://erp.logamjawa.com`.
 | Penerimaan | Bahan yang benar-benar diterima dan ditimbang di gudang |
 | Pemakaian | Bahan yang dipakai produksi per hari, divisi, dan mesin |
 | Transfer | Pindah bahan antar gudang |
+| Konversi bahan | Mengubah satu bahan menjadi ukuran lain di gudang yang sama (mis. plong potong pinggir), selisih berat menjadi afalan |
 | Opname & koreksi | Hitung fisik, saldo awal, koreksi, afalan, pindah status baik/reject |
 | Master data | Data acuan: gudang, divisi, supplier, bahan, produk, dan lainnya |
 | Kunci periode | Hanya tampil untuk super user dan administrator |
@@ -38,12 +39,12 @@ Ada tiga level: **User**, **Super User**, **Administrator**.
 | Tambah dan edit master data, nonaktifkan / aktifkan | ya | ya | ya |
 | Hapus master data (yang belum pernah dipakai) | tidak | ya | ya |
 | Ekspor daftar master ke CSV | ya | ya | ya |
-| Buat dan edit dokumen (PO, kiriman, penerimaan, pemakaian, transfer) | ya | ya | ya |
-| Posting PO, kiriman, penerimaan, pemakaian, transfer | ya | ya | ya |
+| Buat dan edit dokumen (PO, kiriman, penerimaan, pemakaian, transfer, konversi bahan) | ya | ya | ya |
+| Finalkan PO, kiriman, penerimaan, pemakaian, transfer, konversi bahan | ya | ya | ya |
 | Siapkan draft opname/koreksi | ya | ya | ya |
-| **Posting opname/koreksi** (saldo awal, opname, koreksi, afalan, pindah status) | tidak | ya | ya |
-| **Batalkan (void)** dokumen posted | tidak | ya | ya |
-| Posting yang membuat stok minus (dengan alasan) | tidak | ya | ya |
+| **Finalkan opname/koreksi** (saldo awal, opname, koreksi, afalan, pindah status) | tidak | ya | ya |
+| **Batalkan (void)** dokumen final | tidak | ya | ya |
+| Finalkan yang membuat stok minus (dengan alasan) | tidak | ya | ya |
 | **Tutup sisa order** PO | tidak | ya | ya |
 | **Kunci periode** | tidak | ya | ya |
 | **Buka kembali periode** | tidak | tidak | ya |
@@ -54,7 +55,7 @@ Ada tiga level: **User**, **Super User**, **Administrator**.
 
 Setiap user bisa terikat ke satu gudang (diatur administrator di Kelola user).
 
-- User **terikat gudang**: bisa **melihat** semua gudang, tetapi hanya bisa **membuat, mengedit, dan memposting** dokumen di gudangnya sendiri. Untuk **Transfer**, yang dihitung adalah **gudang asal**.
+- User **terikat gudang**: bisa **melihat** semua gudang, tetapi hanya bisa **membuat, mengedit, dan memfinalkan** dokumen di gudangnya sendiri. Untuk **Transfer**, yang dihitung adalah **gudang asal**.
 - User **tanpa gudang**, **Super User**, dan **Administrator**: bisa menulis di semua gudang.
 - **PO dan Kiriman tidak terikat gudang.** Semua user boleh membuat dan mengeditnya.
 - Pesan jika melanggar: "Anda hanya bisa mengubah dokumen di gudang Anda sendiri."
@@ -89,24 +90,24 @@ Tabel user: nama, username, level, gudang, status, login terakhir. Aksi: **Tamba
 - Memilih **Bahan** memakai kotak pencarian: ketik satu atau beberapa potongan kata yang dipisah spasi (semuanya harus cocok) dari kode, nama, atau **kode lama gudang**, misalnya `1100 H0 460` atau `0.50 460`. Hanya bahan **aktif** yang muncul, dan hasil dibatasi 12 teratas, jadi perpanjang kata kunci bila belum ketemu.
 - Pilihan lain (gudang, divisi, supplier, dan seterusnya) berupa dropdown yang bisa dicari bila pilihannya banyak.
 - Hasil aksi muncul sebagai **toast** (pesan kecil sementara): hijau/biasa untuk berhasil, merah untuk gagal.
-- Aksi yang berisiko (posting, hapus draft, batalkan, reset password, nonaktifkan, hitung ulang berat) selalu meminta **konfirmasi** dulu lewat jendela konfirmasi.
+- Aksi yang berisiko (finalisasi, hapus draft, batalkan, reset password, nonaktifkan, hitung ulang berat) selalu meminta **konfirmasi** dulu lewat jendela konfirmasi.
 - Angka berat ditulis dalam **kg** dengan pemisah ribuan titik (mis. 12.500 kg). Tanggal tampil `hari-bulan-tahun`.
 
 ## 7. Status dokumen
 
 ```
-Draft  ──Posting──▶  Posted  ──Batal──▶  Batal (void)
+Draft  ──Finalkan──▶  Final  ──Batal──▶  Batal (void)
 ```
 
 | Status di layar | Arti | Mengubah stok? |
 |---|---|---|
 | **Draft** | Sedang diisi. Bebas diubah dan bisa dihapus. Nomor sementara `DRAFT-xxxxxxxx` | Tidak |
-| **Posted** | Sudah final, mendapat nomor resmi | Ya (untuk dokumen stok) |
+| **Final** | Sudah final, mendapat nomor resmi | Ya (untuk dokumen stok) |
 | **Batal** | Dibatalkan super user/administrator, gerakan stoknya dibalik. Tidak bisa diubah lagi | Dibalik |
 
-Dokumen yang **mengubah stok**: Penerimaan, Pemakaian, Transfer, Opname & koreksi. **PO dan Kiriman tidak mengubah stok**; keduanya hanya rencana dan acuan.
+Dokumen yang **mengubah stok**: Penerimaan, Pemakaian, Transfer, Konversi bahan, Opname & koreksi. **PO dan Kiriman tidak mengubah stok**; keduanya hanya rencana dan acuan.
 
-**Nomor dokumen** dibuat **saat posting** (bukan saat menyimpan draft), jadi tidak ada nomor yang bolong:
+**Nomor dokumen** dibuat **saat finalisasi** (bukan saat menyimpan draft), jadi tidak ada nomor yang bolong:
 
 | Jenis | Format | Contoh |
 |---|---|---|
@@ -115,6 +116,7 @@ Dokumen yang **mengubah stok**: Penerimaan, Pemakaian, Transfer, Opname & koreks
 | Penerimaan | `GR-GUDANG-YYMM-urut` | `GR-AA-2612-0031` |
 | Pemakaian | `IS-GUDANG-YYMM-urut` | `IS-A3-2612-0154` |
 | Transfer | `TRF-GUDANGASAL-YYMM-urut` | `TRF-AA-2612-0003` |
+| Konversi bahan | `CNV-GUDANG-YYMM-urut` | `CNV-AA-2612-0001` |
 | Opname & koreksi | `ADJ-GUDANG-YYMM-urut` | `ADJ-BLG-2612-0002` |
 
 `YYMM` diambil dari **tanggal dokumen**, urutan mulai dari 0001 lagi tiap bulan. Nomor kontrak supplier (mis. SLPT…, CM46…) disimpan terpisah di kolom **No. kontrak**, bukan sebagai nomor dokumen.
@@ -147,8 +149,8 @@ Dokumen yang **mengubah stok**: Penerimaan, Pemakaian, Transfer, Opname & koreks
 | **Titik order ulang** | Batas stok (+ order berjalan) di mana order baru harus segera dibuat |
 | **Lead time** | Lama hari dari order sampai bahan siap pakai di gudang (default 90 hari) |
 | **Daya tahan stok / runway** | Berapa bulan stok + order berjalan cukup untuk pemakaian rata-rata |
-| **Posting** | Menjadikan dokumen final dan (untuk dokumen stok) menulis gerakan ke buku stok |
-| **Void / batal** | Membatalkan dokumen posted dengan jurnal pembalik |
+| **Finalkan** | Menjadikan dokumen final dan (untuk dokumen stok) menulis gerakan ke buku stok |
+| **Void / batal** | Membatalkan dokumen final dengan jurnal pembalik |
 | **Jurnal pembalik** | Catatan stok yang meniadakan catatan lama tanpa menghapusnya |
 | **Buku stok** | Catatan semua gerakan stok; satu-satunya sumber angka stok. Tidak pernah diubah atau dihapus |
 | **Periode / kunci periode** | Bulan per gudang yang sudah ditutup; dokumen stok di bulan itu tidak bisa diubah |

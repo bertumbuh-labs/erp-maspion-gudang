@@ -5,6 +5,7 @@ namespace App\Services\Stock;
 use App\Enums\DocumentStatus;
 use App\Models\Adjustment;
 use App\Models\AuditLog;
+use App\Models\Conversion;
 use App\Models\Material;
 use App\Models\StockLedgerEntry;
 use App\Models\User;
@@ -19,7 +20,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Satu-satunya pintu menulis ke buku stok (docs 04 bagian 2 dan 9): posting, edit dokumen posted
+ * Satu-satunya pintu menulis ke buku stok (docs 04 bagian 2 dan 9): finalisasi, edit dokumen final
  * (jurnal pembalik + jurnal baru), dan batal. Buku stok hanya ditambah, tidak pernah diubah.
  *
  * Semua operasi berjalan dalam satu transaksi, mengambil advisory lock per gudang + bahan
@@ -34,9 +35,9 @@ class StockPoster
     ) {}
 
     /**
-     * Posting dokumen draft: nomor final dibuat di sini.
+     * Finalisasi dokumen draft: nomor final dibuat di sini.
      *
-     * @param  string|null  $negativeReason  Alasan posting yang membuat stok minus (hanya super user)
+     * @param  string|null  $negativeReason  Alasan finalisasi yang membuat stok minus (hanya super user)
      */
     public function post(Model&MovesStock $document, User $user, ?string $negativeReason = null): void
     {
@@ -44,7 +45,7 @@ class StockPoster
             $doc = $this->lockDocument($document);
 
             if (! $doc->isDraft()) {
-                throw new StockException('Hanya dokumen draft yang bisa diposting.');
+                throw new StockException('Hanya dokumen draft yang bisa difinalkan.');
             }
 
             $this->authorizeWrite($user, $doc, posting: true);
@@ -76,7 +77,7 @@ class StockPoster
     }
 
     /**
-     * Edit dokumen posted. `$apply` mengubah header dan baris di database; ledger lama dibalik
+     * Edit dokumen final. `$apply` mengubah header dan baris di database; ledger lama dibalik
      * lalu ditulis ulang dari isi baru. Nomor dokumen tidak berubah.
      *
      * @param  Closure(Model&MovesStock): void  $apply
@@ -87,7 +88,7 @@ class StockPoster
             $doc = $this->lockDocument($document);
 
             if (! $doc->isPosted()) {
-                throw new StockException('Hanya dokumen posted yang bisa diubah dengan jurnal pembalik.');
+                throw new StockException('Hanya dokumen final yang bisa diubah dengan jurnal pembalik.');
             }
 
             $this->authorizeWrite($user, $doc, posting: true);
@@ -121,7 +122,7 @@ class StockPoster
     }
 
     /**
-     * Batal dokumen posted: ledger dibalik, status menjadi void.
+     * Batal dokumen final: ledger dibalik, status menjadi void.
      *
      * @param  bool  $allowNegative  Izinkan stok menjadi minus (super user, alasan batal ikut dicatat)
      */
@@ -139,7 +140,7 @@ class StockPoster
             $doc = $this->lockDocument($document);
 
             if (! $doc->isPosted()) {
-                throw new StockException('Hanya dokumen posted yang bisa dibatalkan.');
+                throw new StockException('Hanya dokumen final yang bisa dibatalkan.');
             }
 
             $this->periods->assertOpen($doc->warehouseIds(), $doc->doc_date);
@@ -172,11 +173,11 @@ class StockPoster
     private function authorizeWrite(User $user, Model&MovesStock $doc, bool $posting): void
     {
         if ($posting && ! $user->can('trx.post')) {
-            throw new StockException('Anda tidak punya hak untuk memposting dokumen.');
+            throw new StockException('Anda tidak punya hak untuk memfinalkan dokumen.');
         }
 
         if ($doc instanceof Adjustment && ! $user->can('adjustment.post')) {
-            throw new StockException('Hanya super user dan administrator yang bisa memposting opname dan koreksi.');
+            throw new StockException('Hanya super user dan administrator yang bisa memfinalkan opname dan koreksi.');
         }
 
         WarehouseAccess::assertCanWrite($user, $doc->accessWarehouseId());
@@ -186,6 +187,10 @@ class StockPoster
     {
         if ($doc instanceof Adjustment) {
             $doc->prepareForPosting($this->balance);
+        }
+
+        if ($doc instanceof Conversion) {
+            $doc->recalculateScrap();
         }
     }
 

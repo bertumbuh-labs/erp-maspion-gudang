@@ -37,7 +37,7 @@
                                         <x-status level="neutral">Terbuka</x-status>
                                         <x-button
                                             wire:click="lock({{ $warehouse->id }}, '{{ $month }}')"
-                                            confirm="Setelah dikunci, dokumen stok {{ $warehouse->code }} pada {{ $month }} tidak bisa dibuat, diubah, atau dibatalkan. Pastikan opname sudah diposting."
+                                            confirm="Setelah dikunci, dokumen stok {{ $warehouse->code }} pada {{ $month }} tidak bisa dibuat, diubah, atau dibatalkan. Pastikan opname sudah final."
                                             confirm-title="Kunci {{ $month }} {{ $warehouse->code }}"
                                             confirm-label="Kunci"
                                             class="h-8 px-3"
@@ -58,7 +58,7 @@
     <x-dialog :show="$showReopen" title="Buka kembali periode">
         <form wire:submit="reopen" class="flex flex-col gap-4" novalidate>
             <p class="type-body">Periode {{ $reopenPeriod }} dibuka kembali. Pembukaan dan alasannya tercatat di log audit.</p>
-            <x-input label="Alasan membuka" name="reopenReason" wire:model="reopenReason" :error="$errors->first('reopenReason')" maxlength="160" autocomplete="off" autofocus />
+            <x-input label="Alasan membuka" name="reopenReason" required wire:model="reopenReason" :error="$errors->first('reopenReason')" maxlength="160" autocomplete="off" autofocus />
             <div class="flex justify-end gap-2">
                 <x-button wire:click="closeDialog">Batal</x-button>
                 <x-button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="reopen">Buka kembali</x-button>

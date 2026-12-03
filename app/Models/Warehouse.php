@@ -24,7 +24,7 @@ class Warehouse extends Model
 
     protected function usageRelations(): array
     {
-        return ['users', 'divisions', 'stockParams', 'receipts', 'issues', 'adjustments', 'transfersOut', 'transfersIn', 'ledgerEntries'];
+        return ['users', 'divisions', 'stockParams', 'receipts', 'issues', 'conversions', 'productionReturns', 'adjustments', 'transfersOut', 'transfersIn', 'ledgerEntries'];
     }
 
     public function users(): HasMany
@@ -55,6 +55,16 @@ class Warehouse extends Model
     public function adjustments(): HasMany
     {
         return $this->hasMany(Adjustment::class);
+    }
+
+    public function productionReturns(): HasMany
+    {
+        return $this->hasMany(ProductionReturn::class);
+    }
+
+    public function conversions(): HasMany
+    {
+        return $this->hasMany(Conversion::class);
     }
 
     public function transfersOut(): HasMany

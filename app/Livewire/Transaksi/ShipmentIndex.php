@@ -3,6 +3,7 @@
 namespace App\Livewire\Transaksi;
 
 use App\Models\Shipment;
+use App\Support\Fmt;
 use Illuminate\Database\Eloquent\Builder;
 
 class ShipmentIndex extends DocumentIndex
@@ -36,11 +37,11 @@ class ShipmentIndex extends DocumentIndex
     {
         return [
             ['label' => 'Supplier', 'value' => fn (Shipment $shipment) => $shipment->supplier->code],
-            ['label' => 'Referensi', 'value' => fn (Shipment $shipment) => $shipment->shipment_ref],
-            ['label' => 'Kontainer', 'value' => fn (Shipment $shipment) => $shipment->container_no],
-            ['label' => 'ETA', 'value' => fn (Shipment $shipment) => $shipment->eta_date?->format('d-m-Y')],
+            ['label' => 'Referensi', 'sortKey' => 'shipment_ref', 'value' => fn (Shipment $shipment) => $shipment->shipment_ref],
+            ['label' => 'Kontainer', 'sortKey' => 'container_no', 'value' => fn (Shipment $shipment) => $shipment->container_no],
+            ['label' => 'ETA', 'sortKey' => 'eta_date', 'value' => fn (Shipment $shipment) => $shipment->eta_date?->format('d-m-Y')],
             ['label' => 'Perjalanan', 'value' => fn (Shipment $shipment) => $shipment->isPosted() ? Shipment::transitLabel($shipment->transitStatus()) : null],
-            ['label' => 'Packing list (kg)', 'numeric' => true, 'value' => fn (Shipment $shipment) => number_format((float) $shipment->lines->sum('packing_list_kg'), 0, ',', '.')],
+            ['label' => Fmt::weightLabel('Packing list (kg)'), 'numeric' => true, 'value' => fn (Shipment $shipment) => Fmt::weightNumber((float) $shipment->lines->sum('packing_list_kg'))],
         ];
     }
 

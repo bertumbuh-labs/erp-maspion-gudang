@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Transaksi;
 
+use App\Enums\WeightUnit;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
 use App\Models\Supplier;
@@ -34,6 +35,19 @@ class PurchaseOrderForm extends DocumentForm
     protected function routePrefix(): string
     {
         return 'trx.orders';
+    }
+
+    /** PDF dan Excel hanya untuk order yang sudah final, supaya yang dikirim ke supplier sama dengan yang tercatat. */
+    protected function exportLinks(): array
+    {
+        if ($this->documentId === null || $this->status !== 'posted') {
+            return [];
+        }
+
+        return [
+            ['label' => 'PDF', 'url' => route('trx.orders.pdf', $this->documentId), 'icon' => 'file-text'],
+            ['label' => 'Excel', 'url' => route('trx.orders.excel', $this->documentId), 'icon' => 'file-spreadsheet'],
+        ];
     }
 
     protected function defaultHeader(): array
@@ -121,8 +135,15 @@ class PurchaseOrderForm extends DocumentForm
         $line = PurchaseOrderLine::query()->where('po_id', $this->documentId)->findOrFail($lineId);
 
         $this->closingLineId = $line->id;
-        $this->closeKg = (string) max(round($line->openKg() + (float) $line->closed_short_kg, 3), 0);
+        $this->closeKg = $this->unit()->inputFromKg((string) max(round($line->openKg() + (float) $line->closed_short_kg, 3), 0));
         $this->closeReason = (string) $line->closed_short_reason;
+    }
+
+    protected function convertWeightInputs(WeightUnit $from, WeightUnit $to): void
+    {
+        parent::convertWeightInputs($from, $to);
+
+        $this->closeKg = $from->convertInputTo($to, $this->closeKg);
     }
 
     public function closeDialog(): void
@@ -145,9 +166,9 @@ class PurchaseOrderForm extends DocumentForm
         $this->guard(function (): void {
             $line = PurchaseOrderLine::query()->where('po_id', $this->documentId)->findOrFail($this->closingLineId);
 
-            app(OrderDocuments::class)->closeShort($line, (float) $this->closeKg, trim($this->closeReason) ?: null, auth()->user());
+            app(OrderDocuments::class)->closeShort($line, $this->kgFromInput($this->closeKg), trim($this->closeReason) ?: null, auth()->user());
 
-            $message = (float) $this->closeKg > 0 ? 'Sisa order ditutup. Administrator diberi tahu.' : 'Sisa order dibuka kembali.';
+            $message = $this->kgFromInput($this->closeKg) > 0 ? 'Sisa order ditutup. Administrator diberi tahu.' : 'Sisa order dibuka kembali.';
             $this->closeDialog();
             $this->dispatch('toast', message: $message);
         });

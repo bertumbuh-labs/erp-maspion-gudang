@@ -5,7 +5,11 @@ namespace App\Providers;
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Services\AiHelp\KnowledgeBase;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Passport\Passport;
 use Livewire\Livewire;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 
@@ -33,5 +37,10 @@ class AppServiceProvider extends ServiceProvider
             EnsurePasswordChanged::class,
             PermissionMiddleware::class,
         ]);
+
+        // Konektor Claude (docs 06): halaman persetujuan OAuth dan batas 60 panggilan per menit per user.
+        Passport::authorizationView('mcp.authorize');
+
+        RateLimiter::for('mcp', fn (Request $request): Limit => Limit::perMinute(60)->by($request->user()?->getAuthIdentifier() ?: $request->ip()));
     }
 }

@@ -106,7 +106,7 @@ class ShipmentForm extends DocumentForm
     }
 
     /**
-     * Baris PO posted milik supplier yang masih punya sisa, ditambah yang sudah dipilih.
+     * Baris PO final milik supplier yang masih punya sisa, ditambah yang sudah dipilih.
      *
      * @return array<int, string>
      */
@@ -122,7 +122,7 @@ class ShipmentForm extends DocumentForm
             ->where('supplier_id', (int) $this->header['supplier_id'])
             ->where(fn ($query) => $query->where('open_kg', '>', 0)->orWhereIn('po_line_id', $selected))
             ->orderBy('contract_no')->orderBy('line_no')->limit(300)->get()
-            ->mapWithKeys(fn (object $row) => [$row->po_line_id => $row->contract_no.' #'.$row->line_no.' · '.$row->division_code.' · '.$row->material_name.' · sisa '.number_format((float) $row->open_kg, 0, ',', '.').' kg'])
+            ->mapWithKeys(fn (object $row) => [$row->po_line_id => $row->contract_no.' #'.$row->line_no.' · '.$row->division_code.' · '.$row->material_name.' · sisa '.$this->unit()->formatWithSymbol((float) $row->open_kg)])
             ->all();
     }
 

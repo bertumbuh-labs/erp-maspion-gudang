@@ -190,11 +190,11 @@ it('menyembunyikan tombol AI Help bila kunci API belum diisi', function () {
     config(['services.anthropic.key' => null]);
     actingAs(userWithRole(Role::User));
 
-    get('/dashboard')->assertOk()->assertDontSee('Tanya alur aplikasi');
+    get('/dashboard')->assertOk()->assertDontSee('AI Help');
 });
 
 it('menyembunyikan tombol AI Help dari user yang wajib ganti password', function () {
     actingAs(userWithRole(Role::User, ['must_change_password' => true]));
 
-    get('/password/change')->assertOk()->assertDontSee('Tanya alur aplikasi');
+    get('/password/change')->assertOk()->assertDontSee('AI Help');
 });

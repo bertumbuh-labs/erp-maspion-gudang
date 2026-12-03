@@ -38,21 +38,23 @@ PO dan kiriman **tidak** mengubah stok. Stok hanya berubah lewat penerimaan, pem
 ### Status dokumen
 
 ```
-draft ──posting──▶ posted ──batal──▶ void
+draft ──finalkan──▶ posted ──batal──▶ void
 ```
+
+Istilah di layar: **Draft**, **Final** (kode `posted`), dan **Batal** (kode `void`). Tombolnya bernama **Finalkan**. Nama di kode, database, dan izin (`posted`, `posted_at`, `trx.post`) tidak berubah.
 
 | Status | Arti | Mengubah stok? |
 |---|---|---|
 | `draft` | Sedang diisi, bisa diubah bebas. Bisa dihapus | Tidak |
-| `posted` | Sudah final | Ya, ditulis ke `trx_stock_ledger` (khusus dokumen stok) |
+| `posted` (**Final**) | Sudah final | Ya, ditulis ke `trx_stock_ledger` (khusus dokumen stok) |
 | `void` | Dibatalkan (super user / administrator) | Ya, ditulis jurnal pembalik |
 
 PO dan kiriman memakai status yang sama, tetapi tidak menulis buku stok.
 
 - **Edit dokumen `posted`**: boleh oleh user biasa selama periode terbuka **dan** hasil edit tidak membuat stok minus (lihat bagian 6). Jika membuat minus, hanya super user. Sistem otomatis menulis jurnal pembalik untuk nilai lama, lalu jurnal baru untuk nilai baru. Buku stok tidak pernah diubah atau dihapus, hanya ditambah.
 - **Periode terkunci** (bagian 9): dokumen stok bertanggal di periode yang sudah dikunci tidak bisa dibuat, diedit, dibatalkan, atau dipindahkan ke tanggal di periode terkunci. **PO dan kiriman tidak dikunci.**
-- **Pengecekan stok minus** dilakukan pada **setiap tanggal** sejak tanggal dokumen sampai hari ini, bukan hanya saldo hari ini. Berlaku untuk posting, edit, dan batal (membatalkan penerimaan lama bisa membuat pemakaian sesudahnya minus).
-- **Kunci saat posting:** posting mengambil kunci per gudang + bahan (advisory lock) supaya dua pemakaian bersamaan tidak sama-sama lolos.
+- **Pengecekan stok minus** dilakukan pada **setiap tanggal** sejak tanggal dokumen sampai hari ini, bukan hanya saldo hari ini. Berlaku untuk finalisasi, edit, dan batal (membatalkan penerimaan lama bisa membuat pemakaian sesudahnya minus).
+- **Kunci saat finalisasi:** finalisasi mengambil kunci per gudang + bahan (advisory lock) supaya dua pemakaian bersamaan tidak sama-sama lolos.
 - Semua perubahan tercatat di tabel audit `trx_audit_logs` (siapa, kapan, tabel, id, nilai sebelum dan sesudah).
 
 ### Kolom standar header
@@ -60,10 +62,10 @@ PO dan kiriman memakai status yang sama, tetapi tidak menulis buku stok.
 | Kolom | Tipe | Keterangan |
 |---|---|---|
 | `id` | bigint, PK | |
-| `doc_no` | varchar(30), unik | Nomor dokumen. Draft memakai nomor sementara `DRAFT-xxxx`, nomor final dibuat **saat posting** |
+| `doc_no` | varchar(30), unik | Nomor dokumen. Draft memakai nomor sementara `DRAFT-xxxx`, nomor final dibuat **saat finalisasi** |
 | `doc_date` | date | Tanggal kejadian (bukan tanggal input) |
 | `status` | enum | `draft`, `posted`, `void` |
-| `posted_at`, `posted_by` | | Diisi saat posting |
+| `posted_at`, `posted_by` | | Diisi saat finalisasi |
 | `voided_at`, `voided_by`, `void_reason` | | Wajib diisi saat batal |
 | `notes` | text | |
 | `created_by`, `updated_by`, `created_at`, `updated_at` | | |
@@ -88,15 +90,16 @@ PO dan kiriman memakai status yang sama, tetapi tidak menulis buku stok.
 | Pemakaian | `IS` | `IS-A3-2612-0154` |
 | Transfer | `TRF` | `TRF-AA-2612-0003` (gudang asal) |
 | Opname / koreksi | `ADJ` | `ADJ-BLG-2612-0002` |
+| Konversi bahan | `CNV` | `CNV-AA-2612-0001` |
 
-`YYMM` diambil dari `doc_date`. Nomor urut di-reset tiap bulan per jenis per gudang, dan dibuat dari tabel penghitung dengan kunci baris supaya tidak ada nomor kembar. Karena nomor dibuat saat posting, tidak ada celah nomor. Nomor kontrak dari supplier (SLPT…, CM46…) disimpan di kolom tersendiri, bukan sebagai `doc_no`.
+`YYMM` diambil dari `doc_date`. Nomor urut di-reset tiap bulan per jenis per gudang, dan dibuat dari tabel penghitung dengan kunci baris supaya tidak ada nomor kembar. Karena nomor dibuat saat finalisasi, tidak ada celah nomor. Nomor kontrak dari supplier (SLPT…, CM46…) disimpan di kolom tersendiri, bukan sebagai `doc_no`.
 
 ### Hak akses
 
 | Aturan | Isi |
 |---|---|
-| Posting | Semua user boleh posting penerimaan, pemakaian, transfer, PO, kiriman. **Penyesuaian (opname/koreksi/scrap/reclass) hanya super user** |
-| Akses per gudang | User dengan `warehouse_id` terisi hanya bisa **membuat, edit, dan posting** dokumen di gudangnya, tetapi bisa **melihat** semua gudang. User tanpa `warehouse_id`, super user, dan administrator: semua gudang. Transfer dibuat oleh user gudang **asal** |
+| Finalisasi | Semua user boleh finalkan penerimaan, pemakaian, transfer, konversi bahan, PO, kiriman. **Penyesuaian (opname/koreksi/scrap/reclass) hanya super user** |
+| Akses per gudang | User dengan `warehouse_id` terisi hanya bisa **membuat, edit, dan finalkan** dokumen di gudangnya, tetapi bisa **melihat** semua gudang. User tanpa `warehouse_id`, super user, dan administrator: semua gudang. Transfer dibuat oleh user gudang **asal** |
 | PO dan kiriman | Tidak terikat gudang. Semua user boleh membuat dan mengedit |
 | Batal | Super user dan administrator |
 
@@ -139,7 +142,7 @@ Unik: `po_id + line_no`. Baris dipecah per divisi: bahan yang sama untuk dua div
 **Hitungan otomatis (di view, tidak disimpan):**
 
 ```
-received_kg = jumlah received_kg penerimaan posted yang menunjuk baris ini
+received_kg = jumlah received_kg penerimaan final yang menunjuk baris ini
               (good dan reject, karena barangnya sudah datang)
 open_kg     = ordered_kg − received_before_golive_kg − received_kg − closed_short_kg
 ```
@@ -147,6 +150,8 @@ open_kg     = ordered_kg − received_before_golive_kg − received_kg − close
 Jika supplier setuju mengganti barang reject, dibuat baris PO baru atau `ordered_kg` ditambah, sehingga sisa order naik lagi secara eksplisit.
 
 **Tutup sisa (close short):** super user bisa menandai sisa order yang sudah pasti tidak dikirim, misalnya sisa lama 6–10 bulan, **wajib mengisi alasan**. Administrator mendapat notifikasi di aplikasi (lihat bagian 10, `trx_notifications`). Setelah ditutup, sisa itu tidak lagi dihitung sebagai "barang di jalan".
+
+**Ekspor ke supplier:** PO berstatus final bisa diunduh sebagai PDF atau Excel (`trx.orders.pdf`, `trx.orders.excel`, layanan `PurchaseOrderExport`). Kop perusahaan dan logo diatur di `config/erp.php` bagian `company`. Bahasa dokumen Indonesia bila `md_suppliers.country` = `ID`, selain itu Inggris. Jumlah ditulis dalam MT (`ordered_kg` / 1000), nilai baris = MT × `unit_price_per_ton`. Baris tanpa harga tampil `-` dan tidak masuk total nilai. Draft dan PO batal ditolak (403). Unduhan dicatat di `trx_audit_logs` dengan `action = 'export'`.
 
 ---
 
@@ -192,7 +197,7 @@ Penerimaan dibuat **per gudang**. Satu kiriman yang berisi barang untuk dua guda
 | Kolom | Tipe | Wajib | Contoh |
 |---|---|:-:|---|
 | `warehouse_id` | FK | ✓ | AA |
-| `source` | enum | ✓ | `import_shipment`, `local_supplier`, `production_return`, `other` |
+| `source` | enum | ✓ | `import_shipment`, `local_supplier`, `other`. Retur dari produksi memakai dokumen sendiri (RET-*) |
 | `shipment_id` | FK, nullable | | Wajib jika `import_shipment` |
 | `supplier_id` | FK, nullable | | Wajib jika dari supplier |
 | `delivery_note_no` | varchar(40) | | Surat jalan / DO |
@@ -242,7 +247,7 @@ Laporan pemakaian gudang sekarang: satu baris per tanggal, kolom per mesin, per 
 
 **Aturan stok minus:**
 - Pemakaian yang membuat stok sebuah bahan di gudang menjadi minus **ditolak** untuk user biasa (dicek per tanggal, lihat bagian 2).
-- Super user bisa tetap memposting dengan alasan wajib (misalnya penerimaan belum diinput). Kasus ini muncul di widget **Perlu tindakan** sampai stoknya kembali tidak minus.
+- Super user bisa tetap memfinalkan dengan alasan wajib (misalnya penerimaan belum diinput). Kasus ini muncul di widget **Perlu tindakan** sampai stoknya kembali tidak minus.
 - Pemakaian hanya mengambil stok `good`. Stok `reject` keluar lewat penyesuaian `scrap` atau kembali menjadi `good` lewat `reclass` (super user).
 
 ---
@@ -258,7 +263,7 @@ Untuk pindah bahan antar gudang, misalnya A3 ↔ A3-MKD. Dibuat sebagai transaks
 | `from_warehouse_id` | FK | ✓ | A3 |
 | `to_warehouse_id` | FK | ✓ | A3-MKD |
 
-`from_warehouse_id` dan `to_warehouse_id` harus berbeda. Aturan akses: dibuat dan diposting oleh user gudang asal.
+`from_warehouse_id` dan `to_warehouse_id` harus berbeda. Aturan akses: dibuat dan difinalkan oleh user gudang asal.
 
 ### Baris
 
@@ -269,7 +274,33 @@ Untuk pindah bahan antar gudang, misalnya A3 ↔ A3-MKD. Dibuat sebagai transaks
 | `qty_kg` | numeric(14,3) | ✓ | |
 | `stock_status` | enum | ✓ | `good`, `reject` |
 
-Posting menulis dua gerakan ke buku stok: `transfer_out` (−) di gudang asal dan `transfer_in` (+) di gudang tujuan, dengan tanggal yang sama. Aturan stok minus berlaku di gudang asal. Periode terkunci di salah satu gudang menolak dokumen.
+Finalisasi menulis dua gerakan ke buku stok: `transfer_out` (−) di gudang asal dan `transfer_in` (+) di gudang tujuan, dengan tanggal yang sama. Aturan stok minus berlaku di gudang asal. Periode terkunci di salah satu gudang menolak dokumen.
+
+---
+
+## 7A. `trx_conversions` dan `trx_conversion_lines` (konversi bahan)
+
+Untuk mengubah satu bahan menjadi ukuran lain di gudang yang sama, misalnya circle 0,4 × 295 diplong (pinggir dipotong) menjadi 0,4 × 285. Dibuat sebagai transaksi sendiri supaya **tidak dihitung sebagai pemakaian**. Satu bahan asal boleh menjadi beberapa bahan hasil.
+
+### Header
+
+| Kolom | Tipe | Wajib | Keterangan |
+|---|---|:-:|---|
+| `warehouse_id` | FK | ✓ | Gudang asal dan hasil (sama) |
+| `source_material_id` | FK | ✓ | Bahan yang final |
+| `stock_status` | enum | ✓ | `good`, `reject`. Berlaku untuk bahan asal dan hasil |
+| `source_kg` | numeric(14,3) | ✓ | Berat bahan asal, harus lebih dari 0 |
+| `scrap_kg` | numeric(14,3) | otomatis | `source_kg` dikurangi jumlah `result_kg`. Dihitung ulang saat simpan dan saat finalisasi |
+
+### Baris
+
+| Kolom | Tipe | Wajib | Keterangan |
+|---|---|:-:|---|
+| `conversion_id` | FK | ✓ | |
+| `material_id` | FK | ✓ | Bahan hasil. Tidak boleh sama dengan bahan asal dan tidak boleh kembar dalam satu dokumen |
+| `result_kg` | numeric(14,3) | ✓ | Lebih dari 0. Jumlah semua baris tidak boleh melebihi `source_kg` |
+
+Finalisasi menulis `conversion_out` (−`source_kg`, `ref_table = trx_conversions`) untuk bahan asal dan satu `conversion_in` (+`result_kg`, `ref_table = trx_conversion_lines`) per baris hasil. Afalan tidak ditulis ke buku stok karena bukan stok. Aturan stok minus berlaku untuk bahan asal.
 
 ---
 
@@ -289,20 +320,20 @@ Posting menulis dua gerakan ke buku stok: `transfer_out` (−) di gudang asal da
 | `material_id` | FK | |
 | `stock_status` | enum | `good`, `reject`. Opname dan koreksi dilakukan per ukuran **dan** per status |
 | `to_stock_status` | enum, nullable | Hanya untuk `reclass`: status tujuan |
-| `system_kg` | numeric(14,3) | Stok menurut sistem pada `doc_date`. **Dihitung ulang otomatis saat posting**, bukan saat dokumen dibuat |
+| `system_kg` | numeric(14,3) | Stok menurut sistem pada `doc_date`. **Dihitung ulang otomatis saat finalisasi**, bukan saat dokumen dibuat |
 | `counted_kg` | numeric(14,3) | Hasil hitung fisik (untuk `opening` dan `stock_count`) |
 | `adjust_kg` | numeric(14,3) | Selisih bertanda. Otomatis = `counted − system` untuk opname, diisi langsung untuk koreksi. Untuk `reclass`, jumlah yang dipindah (positif) |
 | `reason` | varchar(160) | Wajib untuk `correction` dan `scrap` |
 
-`reclass` menulis dua gerakan: − di status asal, + di status tujuan. `opening` hanya boleh satu per gudang dan hanya boleh diposting sebelum ada gerakan stok lain di gudang itu.
+`reclass` menulis dua gerakan: − di status asal, + di status tujuan. `opening` hanya boleh satu per gudang dan hanya boleh difinalkan sebelum ada gerakan stok lain di gudang itu.
 
-Hanya **super user** dan **administrator** yang bisa memposting penyesuaian. User biasa boleh menyiapkan draft opname.
+Hanya **super user** dan **administrator** yang bisa memfinalkan penyesuaian. User biasa boleh menyiapkan draft opname.
 
 ---
 
 ## 9. `trx_stock_ledger` (buku stok)
 
-Satu baris = satu gerakan stok. **Hanya ditulis oleh sistem** saat posting, edit dokumen posted, atau batal. Tidak pernah diubah atau dihapus.
+Satu baris = satu gerakan stok. **Hanya ditulis oleh sistem** saat finalisasi, edit dokumen final, atau batal. Tidak pernah diubah atau dihapus.
 
 | Kolom | Tipe | Keterangan |
 |---|---|---|
@@ -313,7 +344,7 @@ Satu baris = satu gerakan stok. **Hanya ditulis oleh sistem** saat posting, edit
 | `material_id` | FK | |
 | `stock_status` | enum | `good`, `reject` |
 | `qty_kg` | numeric(14,3) | **Bertanda**: + masuk, − keluar |
-| `movement_type` | varchar(20) + check | `receipt`, `issue`, `transfer_out`, `transfer_in`, `adjustment`. Jenis asli dipertahankan juga pada jurnal pembalik |
+| `movement_type` | varchar(20) + check | `receipt`, `issue`, `transfer_out`, `transfer_in`, `adjustment`, `conversion_out`, `conversion_in`. Jenis asli dipertahankan juga pada jurnal pembalik |
 | `is_reversal` | boolean | true pada jurnal pembalik |
 | `division_id` | FK, nullable | Untuk pemakaian per divisi |
 | `ref_table` | varchar(40) | `trx_receipt_lines`, `trx_issue_lines`, … |
@@ -328,7 +359,7 @@ Indeks: `(warehouse_id, material_id, txn_date)`, `(material_id, txn_date)`, `(re
 Stok saat ini = SUM(qty_kg) per warehouse + material + stock_status
 ```
 
-Karena jenis gerakan asli dipertahankan, pemakaian bersih = `SUM(qty_kg)` untuk `movement_type = 'issue'` (jurnal pembalik sudah mengurangi sendiri). Gerakan `transfer_*` tidak masuk hitungan pemakaian.
+Karena jenis gerakan asli dipertahankan, pemakaian bersih = `SUM(qty_kg)` untuk `movement_type = 'issue'` (jurnal pembalik sudah mengurangi sendiri). Gerakan `transfer_*` dan `conversion_*` tidak masuk hitungan pemakaian.
 
 **Perlindungan di database:** aplikasi berjalan dengan role database yang hanya punya `INSERT` dan `SELECT` di tabel ini (role migration terpisah), ditambah trigger yang menolak `UPDATE` dan `DELETE`.
 
@@ -352,7 +383,7 @@ Jika suatu saat datanya sangat besar, boleh ditambah tabel ringkasan `trx_stock_
 
 ## 11. Kunci periode: `trx_period_closings`
 
-Hanya berlaku untuk **dokumen yang mengubah stok** (penerimaan, pemakaian, transfer, opname/koreksi). PO dan kiriman tidak dikunci.
+Hanya berlaku untuk **dokumen yang mengubah stok** (penerimaan, pemakaian, transfer, konversi bahan, opname/koreksi). PO dan kiriman tidak dikunci.
 
 | Kolom | Tipe | Keterangan |
 |---|---|---|
@@ -362,8 +393,8 @@ Hanya berlaku untuk **dokumen yang mengubah stok** (penerimaan, pemakaian, trans
 | `reopened_at`, `reopened_by`, `reopen_reason` | | Hanya administrator |
 
 Alur akhir bulan yang disarankan:
-1. Semua penerimaan dan pemakaian bulan itu sudah diposting
-2. Opname fisik → dokumen `stock_count` diposting
+1. Semua penerimaan dan pemakaian bulan itu sudah final
+2. Opname fisik → dokumen `stock_count` difinalkan
 3. Super user mengunci periode
 4. Laporan bulanan dianggap final
 
@@ -381,6 +412,8 @@ Alur akhir bulan yang disarankan:
 | `vw_receipt_variance` | Selisih timbang vs packing list | Ditandai jika melebihi `receipt_variance_pct` |
 | `vw_stock_runway` | Daya tahan stok per bahan per gudang | lihat di bawah |
 | `vw_reorder_alert` | Bahan yang minus, di bawah buffer, atau lewat titik order ulang | |
+| `vw_material_conversions` | Konversi bahan yang final, satu baris per dokumen: berat asal, jumlah hasil, afalan, persen afalan | `scrap_kg = source_kg − SUM(result_kg)` |
+| `vw_material_conversion_results` | Bahan hasil tiap konversi yang final, satu baris per bahan hasil | Jangan menjumlahkan berat asal dari view ini |
 
 **Rumus daya tahan stok dan titik order ulang** (per bahan per gudang):
 
@@ -412,12 +445,13 @@ User `erp_readonly` (untuk Claude/MCP) **hanya** diberi akses ke view `vw_` di a
 
 | Halaman | Isi utama | User | Super user | Admin |
 |---|---|:-:|:-:|:-:|
-| Order (PO) | Daftar kontrak, sisa order, detail per baris | buat, edit, posting | + batal, tutup sisa | semua |
-| Kiriman | Daftar kontainer, ETA, isi per kontrak dan gudang | buat, edit, posting | + batal | semua |
-| Penerimaan | Input timbang, cek vs packing list | buat, edit, posting (gudangnya) | + batal | semua |
-| Pemakaian | Input harian per divisi dan mesin | buat, edit, posting (gudangnya) | + batal, posting minus | semua |
-| Transfer | Pindah antar gudang | buat, posting (gudang asal) | + batal | semua |
-| Opname & koreksi | Hitung fisik, selisih | draft | posting, batal | semua |
+| Order (PO) | Daftar kontrak, sisa order, detail per baris | buat, edit, finalkan | + batal, tutup sisa | semua |
+| Kiriman | Daftar kontainer, ETA, isi per kontrak dan gudang | buat, edit, finalkan | + batal | semua |
+| Penerimaan | Input timbang, cek vs packing list | buat, edit, finalkan (gudangnya) | + batal | semua |
+| Pemakaian | Input harian per divisi dan mesin | buat, edit, finalkan (gudangnya) | + batal, finalisasi minus | semua |
+| Transfer | Pindah antar gudang | buat, finalkan (gudang asal) | + batal | semua |
+| Konversi bahan | Plong / potong pinggir, afalan otomatis | buat, edit, finalkan (gudangnya) | + batal | semua |
+| Opname & koreksi | Hitung fisik, selisih | draft | finalkan, batal | semua |
 | Kartu stok | Riwayat gerakan satu bahan di satu gudang | lihat | lihat | lihat |
 | Kunci periode | Daftar periode per gudang | | kunci | kunci, buka |
 
@@ -447,20 +481,20 @@ Sisa order lama dari file order: AIII ±105 t (SLPT260210), AA LOCAL ±71 t, BLG
 
 ## 15. Kriteria selesai
 
-- [ ] Dokumen draft tidak mengubah stok, posting mengubah stok, batal membalik stok
-- [ ] Edit dokumen posted menghasilkan jurnal pembalik + jurnal baru, bukan mengubah buku stok
+- [ ] Dokumen draft tidak mengubah stok, finalisasi mengubah stok, batal membalik stok
+- [ ] Edit dokumen final menghasilkan jurnal pembalik + jurnal baru, bukan mengubah buku stok
 - [ ] Buku stok tidak bisa diubah atau dihapus lewat aplikasi (uji juga di level database dengan permission)
 - [ ] Satu kiriman bisa berisi baris dari beberapa kontrak dan beberapa gudang, dan menghasilkan beberapa penerimaan
-- [ ] Sisa order berkurang otomatis saat penerimaan diposting (termasuk reject), dan bisa ditutup oleh super user dengan alasan
+- [ ] Sisa order berkurang otomatis saat penerimaan final (termasuk reject), dan bisa ditutup oleh super user dengan alasan
 - [ ] Pemakaian yang membuat stok minus (di tanggal mana pun sejak dokumen) ditolak untuk user biasa
-- [ ] Dua posting bersamaan pada bahan dan gudang yang sama tidak sama-sama lolos
+- [ ] Dua finalisasi bersamaan pada bahan dan gudang yang sama tidak sama-sama lolos
 - [ ] Transfer antar gudang menulis dua gerakan dan tidak masuk hitungan pemakaian
 - [ ] Periode terkunci menolak transaksi stok baru, edit, dan batal; PO dan kiriman tidak terpengaruh
-- [ ] Nomor dokumen dibuat saat posting, tidak ada nomor kembar dan tidak ada celah
+- [ ] Nomor dokumen dibuat saat finalisasi, tidak ada nomor kembar dan tidak ada celah
 - [ ] Kartu stok menampilkan saldo berjalan yang sama dengan `vw_stock_current`
 - [ ] Semua view di bagian 12 tersedia dan bisa dibaca `erp_readonly`
 - [ ] Dashboard memakai aturan status yang sama dengan `vw_reorder_alert`
-- [ ] Tes otomatis (Pest) untuk alur posting, edit, batal, transfer, dan stok minus
+- [ ] Tes otomatis (Pest) untuk alur finalisasi, edit, batal, transfer, dan stok minus
 
 ---
 

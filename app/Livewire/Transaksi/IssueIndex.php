@@ -3,6 +3,7 @@
 namespace App\Livewire\Transaksi;
 
 use App\Models\Issue;
+use App\Support\Fmt;
 use Illuminate\Database\Eloquent\Builder;
 
 class IssueIndex extends DocumentIndex
@@ -32,7 +33,7 @@ class IssueIndex extends DocumentIndex
         return [
             ['label' => 'Gudang', 'value' => fn (Issue $issue) => $issue->warehouse->code],
             ['label' => 'Divisi', 'value' => fn (Issue $issue) => $issue->division->code],
-            ['label' => 'Total (kg)', 'numeric' => true, 'value' => fn (Issue $issue) => number_format((float) $issue->lines()->sum('issued_kg'), 0, ',', '.')],
+            ['label' => Fmt::weightLabel('Total (kg)'), 'numeric' => true, 'value' => fn (Issue $issue) => Fmt::weightNumber((float) $issue->lines()->sum('issued_kg'))],
         ];
     }
 

@@ -7,15 +7,17 @@
         ->count();
     $items = [
         ['label' => 'Dashboard', 'route' => 'dashboard', 'active' => 'dashboard'],
-        ['label' => 'Stok', 'route' => 'trx.stock', 'active' => 'trx.stock'],
-        ['label' => 'Kartu stok', 'route' => 'trx.stock-card', 'active' => 'trx.stock-card'],
-        ['label' => 'Order (PO)', 'route' => 'trx.orders.index', 'active' => 'trx.orders.*'],
-        ['label' => 'Kiriman', 'route' => 'trx.shipments.index', 'active' => 'trx.shipments.*'],
-        ['label' => 'Penerimaan', 'route' => 'trx.receipts.index', 'active' => 'trx.receipts.*'],
-        ['label' => 'Pemakaian', 'route' => 'trx.issues.index', 'active' => 'trx.issues.*'],
-        ['label' => 'Transfer', 'route' => 'trx.transfers.index', 'active' => 'trx.transfers.*'],
-        ['label' => 'Opname & koreksi', 'route' => 'trx.adjustments.index', 'active' => 'trx.adjustments.*'],
-        ['label' => 'Master data', 'route' => 'master.index', 'active' => 'master.*'],
+        ['label' => 'Stok', 'route' => 'trx.stock', 'active' => 'trx.stock', 'keywords' => 'saldo persediaan runway'],
+        ['label' => 'Kartu stok', 'route' => 'trx.stock-card', 'active' => 'trx.stock-card', 'keywords' => 'mutasi riwayat gerakan'],
+        ['label' => 'Order (PO)', 'route' => 'trx.orders.index', 'active' => 'trx.orders.*', 'keywords' => 'purchase order pesanan kontrak'],
+        ['label' => 'Kiriman', 'route' => 'trx.shipments.index', 'active' => 'trx.shipments.*', 'keywords' => 'shipment impor packing list'],
+        ['label' => 'Penerimaan', 'route' => 'trx.receipts.index', 'active' => 'trx.receipts.*', 'keywords' => 'terima barang masuk gr'],
+        ['label' => 'Pemakaian', 'route' => 'trx.issues.index', 'active' => 'trx.issues.*', 'keywords' => 'keluar produksi issue'],
+        ['label' => 'Retur produksi', 'route' => 'trx.returns.index', 'active' => 'trx.returns.*', 'keywords' => 'kembali dari produksi'],
+        ['label' => 'Transfer', 'route' => 'trx.transfers.index', 'active' => 'trx.transfers.*', 'keywords' => 'pindah antar gudang'],
+        ['label' => 'Konversi bahan', 'route' => 'trx.conversions.index', 'active' => 'trx.conversions.*', 'keywords' => 'plong potong afalan scrap'],
+        ['label' => 'Opname & koreksi', 'route' => 'trx.adjustments.index', 'active' => 'trx.adjustments.*', 'keywords' => 'penyesuaian saldo awal reject adjustment'],
+        ['label' => 'Master data', 'route' => 'master.index', 'active' => 'master.*', 'keywords' => 'bahan supplier gudang divisi mesin alloy temper produk kelompok'],
     ];
     $linkBase = 'flex h-10 items-center border-l-[3px] px-4 type-body';
 @endphp
@@ -48,6 +50,15 @@
         id="sidebar"
         class="fixed inset-y-0 left-0 z-40 flex w-sidebar flex-col border-r border-rule bg-sheet transition-transform max-lg:invisible max-lg:-translate-x-full"
         x-bind:class="{ 'max-lg:visible!': nav, 'max-lg:translate-x-0!': nav }"
+        x-data="{
+            query: '',
+            noResult: false,
+            matches(text) {
+                const term = this.query.trim().toLowerCase();
+                return term === '' || text.toLowerCase().includes(term);
+            },
+        }"
+        x-effect="query; $nextTick(() => noResult = query.trim() !== '' && Array.from($refs.menuNav.querySelectorAll('li')).every((item) => item.style.display === 'none'))"
         aria-label="Menu utama"
     >
         <div class="flex h-14 items-center justify-between px-4">
@@ -57,11 +68,32 @@
             </button>
         </div>
 
-        <nav class="mt-2 flex-1 overflow-y-auto">
+        @unless ($locked)
+            <div class="shrink-0 border-b border-rule px-4 pb-3">
+                <label for="menu-search" class="sr-only">Cari menu</label>
+                <div class="relative">
+                    <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-mill"><x-icon name="search" /></span>
+                    <input
+                        id="menu-search"
+                        type="search"
+                        x-ref="menuSearch"
+                        x-model="query"
+                        placeholder="Cari menu"
+                        autocomplete="off"
+                        class="h-10 w-full rounded-control border border-rule bg-sheet pr-3 pl-9 type-body text-graphite"
+                        x-on:keydown.escape.stop="query = ''"
+                        x-on:keydown.enter.prevent="$refs.menuNav.querySelector('li:not([style*=\'display: none\']) a')?.click()"
+                    >
+                </div>
+            </div>
+        @endunless
+
+        <nav x-ref="menuNav" class="flex-1 overflow-y-auto pt-2">
             @unless ($locked)
+                <p x-show="noResult" x-cloak class="px-4 py-2 type-small text-mill">Menu tidak ditemukan.</p>
                 <ul>
                     @foreach ($items as $item)
-                        <li>
+                        <li x-show="matches(@js($item['label'].' '.($item['keywords'] ?? '')))">
                             @if ($item['route'])
                                 @php $active = request()->routeIs($item['active']); @endphp
                                 <a
@@ -77,10 +109,10 @@
                     @endforeach
                 </ul>
 
-                <div class="mx-4 my-2 border-t border-rule"></div>
+                <div x-show="query.trim() === ''" class="mx-4 my-2 border-t border-rule"></div>
                 <ul>
                     @can('period.close')
-                        <li>
+                        <li x-show="matches('kunci periode tutup bulan')">
                             <a
                                 href="{{ route('trx.periods') }}"
                                 @if (request()->routeIs('trx.periods')) aria-current="page" @endif
@@ -88,7 +120,7 @@
                             >Kunci periode</a>
                         </li>
                     @endcan
-                    <li>
+                    <li x-show="matches('notifikasi pemberitahuan')">
                         <a
                             href="{{ route('trx.notifications') }}"
                             @if (request()->routeIs('trx.notifications')) aria-current="page" @endif
@@ -101,7 +133,7 @@
                         </a>
                     </li>
                     @can('user.manage')
-                        <li>
+                        <li x-show="matches('kelola user pengguna akun')">
                             <a
                                 href="{{ route('admin.users') }}"
                                 @if (request()->routeIs('admin.users')) aria-current="page" @endif
@@ -109,25 +141,55 @@
                             >Kelola user</a>
                         </li>
                     @endcan
+                    @can('mcp.manage')
+                        <li x-show="matches('akses claude mcp konektor')">
+                            <a
+                                href="{{ route('admin.claude') }}"
+                                @if (request()->routeIs('admin.claude')) aria-current="page" @endif
+                                @class([$linkBase, 'border-anodize bg-anodize-soft font-semibold text-anodize' => request()->routeIs('admin.claude'), 'border-transparent' => ! request()->routeIs('admin.claude')])
+                            >Akses Claude</a>
+                        </li>
+                    @endcan
                 </ul>
             @endunless
         </nav>
 
         <div class="border-t border-rule p-4">
-            <p class="type-body font-semibold">{{ $user?->name }}</p>
-            <p class="type-small">{{ $user?->roleLabel() }}</p>
+            <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="truncate type-body font-semibold">{{ $user?->name }}</p>
+                    <p class="truncate type-small">{{ $user?->roleLabel() }}</p>
+                </div>
+                <div class="-mr-2 flex shrink-0 items-center">
+                    @unless ($locked)
+                        <a
+                            href="{{ route('password.change') }}"
+                            title="Ganti password"
+                            aria-label="Ganti password"
+                            @if (request()->routeIs('password.change')) aria-current="page" @endif
+                            class="flex size-10 items-center justify-center rounded-control text-mill"
+                        >
+                            <x-icon name="cog" :size="20" />
+                        </a>
+                    @endunless
+
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <button
+                            type="submit"
+                            title="Keluar"
+                            aria-label="Keluar"
+                            class="flex size-10 items-center justify-center rounded-control text-critical"
+                        >
+                            <x-icon name="log-out" :size="20" />
+                        </button>
+                    </form>
+                </div>
+            </div>
 
             @unless ($locked)
-                <a href="{{ route('password.change') }}" class="mt-2 inline-flex h-8 items-center type-small text-anodize underline">Ganti password</a>
+                <livewire:weight-unit-switch />
             @endunless
-
-            <form method="POST" action="{{ route('logout') }}" class="mt-2">
-                @csrf
-                <x-button type="submit" class="w-full">
-                    <x-icon name="log-out" />
-                    Keluar
-                </x-button>
-            </form>
         </div>
     </aside>
 

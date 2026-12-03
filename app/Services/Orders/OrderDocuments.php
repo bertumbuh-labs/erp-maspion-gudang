@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Posting, batal, dan tutup sisa untuk PO dan kiriman. Keduanya tidak mengubah stok dan
+ * Finalisasi, batal, dan tutup sisa untuk PO dan kiriman. Keduanya tidak mengubah stok dan
  * tidak dikunci periode (docs 04 bagian 2).
  */
 class OrderDocuments
@@ -26,14 +26,14 @@ class OrderDocuments
     public function post(PurchaseOrder|Shipment $document, User $user): void
     {
         if (! $user->can('trx.post')) {
-            throw new StockException('Anda tidak punya hak untuk memposting dokumen.');
+            throw new StockException('Anda tidak punya hak untuk memfinalkan dokumen.');
         }
 
         DB::transaction(function () use ($document, $user): void {
             $doc = $this->lock($document);
 
             if (! $doc->isDraft()) {
-                throw new StockException('Hanya dokumen draft yang bisa diposting.');
+                throw new StockException('Hanya dokumen draft yang bisa difinalkan.');
             }
 
             $this->assertPostable($doc);
@@ -67,7 +67,7 @@ class OrderDocuments
             $doc = $this->lock($document);
 
             if (! $doc->isPosted()) {
-                throw new StockException('Hanya dokumen posted yang bisa dibatalkan.');
+                throw new StockException('Hanya dokumen final yang bisa dibatalkan.');
             }
 
             $this->assertNotReferenced($doc);
@@ -99,7 +99,7 @@ class OrderDocuments
             $locked = PurchaseOrderLine::query()->with(['purchaseOrder', 'material'])->lockForUpdate()->findOrFail($line->getKey());
 
             if (! $locked->purchaseOrder->isPosted()) {
-                throw new StockException('Sisa order hanya bisa ditutup pada PO yang sudah diposting.');
+                throw new StockException('Sisa order hanya bisa ditutup pada PO yang sudah final.');
             }
 
             if ($closedKg < 0) {
@@ -164,7 +164,7 @@ class OrderDocuments
                 ->exists();
 
             if ($unposted) {
-                throw new StockException('Semua baris kiriman harus menunjuk ke PO yang sudah diposting.');
+                throw new StockException('Semua baris kiriman harus menunjuk ke PO yang sudah final.');
             }
         }
     }

@@ -45,7 +45,7 @@ class ShipmentLine extends Model
         return $this->hasMany(ReceiptLine::class);
     }
 
-    /** Berat yang sudah diterima lewat penerimaan posted (good dan reject). */
+    /** Berat yang sudah diterima lewat penerimaan final (good dan reject). */
     public function receivedKg(): float
     {
         return (float) $this->receiptLines()

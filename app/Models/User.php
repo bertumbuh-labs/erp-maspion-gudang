@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Role;
+use App\Enums\WeightUnit;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -10,6 +11,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Passport\Contracts\OAuthenticatable;
+use Laravel\Passport\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable([
@@ -17,10 +20,16 @@ use Spatie\Permission\Traits\HasRoles;
     'is_active', 'must_change_password',
 ])]
 #[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable
+class User extends Authenticatable implements OAuthenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles, Notifiable;
+    use HasApiTokens, HasFactory, HasRoles, Notifiable;
+
+    /**
+     * Permission dan role hanya ada di guard web. Tanpa ini, request token OAuth (guard api)
+     * mencari permission di guard api dan selalu gagal.
+     */
+    protected string $guard_name = 'web';
 
     protected function casts(): array
     {
@@ -30,6 +39,7 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'must_change_password' => 'boolean',
             'last_login_at' => 'datetime',
+            'weight_unit' => WeightUnit::class,
         ];
     }
 
@@ -43,6 +53,14 @@ class User extends Authenticatable
         $name = $this->roles->first()?->name;
 
         return $name === null ? null : Role::tryFrom($name);
+    }
+
+    /**
+     * True bila izin `mcp.use` datang dari level user (administrator), bukan diberi per orang.
+     */
+    public function hasMcpAccessViaRole(): bool
+    {
+        return $this->getPermissionsViaRoles()->contains('name', 'mcp.use');
     }
 
     public function roleLabel(): string

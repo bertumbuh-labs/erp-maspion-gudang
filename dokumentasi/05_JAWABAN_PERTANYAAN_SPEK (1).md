@@ -65,7 +65,7 @@ Jawaban atas daftar pertanyaan A1–D10. Setiap butir diberi status:
 | **C3** Density bisa berubah? | **Terjawab** | Berat per pcs di file AIII konsisten ±0,4% lebih rendah dari rumus dengan 2,71, artinya gudang memakai **2,70**. **Usulan:** density 1100 = 2,70. Berat per lembar **disimpan** saat bahan dibuat. Jika density diubah, berat tidak berubah otomatis. Administrator bisa menjalankan "hitung ulang berat" secara sengaja |
 | **C4** Selisih hitung vs daftar gudang | **Terjawab** | Dicek 68 ukuran di daftar BLG: median selisih −0,4%, 66 dari 68 di bawah 1,5%. Satu ukuran selisih −8% (0,70 × 226), kemungkinan salah tulis di file gudang. Dengan density 2,70, selisih umumnya mendekati 0% |
 | **C5** BOM: berat bersih atau % afalan? | **Terjawab** | Kolom BRT/PCS di file AIII = **berat circle utuh per pcs** (sama dengan rumus), bukan berat bersih produk. **Usulan:** BOM menyimpan `pieces_per_unit` + `material_id` (berat circle diambil dari master). `scrap_pct` opsional untuk analisis. Hapus `net_weight_kg` dari phase 1 |
-| **C6** Satu produk lebih dari satu divisi? | **Usulan** | Nama produk sejenis (contoh Tutup Teko Cor) muncul di file Lokal dan Yapan. **Usulan:** produk tetap punya satu divisi pemilik, dan jika divisi lain membuat produk yang sama, dibuat sebagai produk terpisah dengan kode berbeda (BOM bisa berbeda). Lebih sederhana daripada relasi banyak-ke-banyak |
+| **C6** Satu produk lebih dari satu divisi? | **Diputuskan (revisi 3 Des 2026)** | **Satu produk, satu nama, untuk semua divisi.** Contoh: "PC EKO 36" (AA LOCAL) dan "Ekonomi 36" (AIII) sama-sama **DANDANG EKONOMI 36**. Ukuran circle-nya sama, hanya temper sarangan dan tutup yang beda (AA H0, AIII H12). Karena itu: produk tanpa divisi, divisi pembuat di `md_product_divisions`, BOM per divisi (`md_product_components.division_id`), dan nama lama serta kode barang jadi per divisi (DEKO36, DEKOB36) di `md_product_aliases`. Aturan nama dan skemanya ada di **03_MASTER_DATA.md** bagian 4.8–4.10. *Usulan sebelumnya (produk terpisah per divisi) dibatalkan.* |
 | **C7** Penanggung jawab BOM | **Tanya** | Perlu ditunjuk satu orang per divisi |
 | **C8** Buffer dari Revisi 3 | **Usulan** | Laporan Revisi 3 memberi buffer **per gudang** (ton), bukan per ukuran. Saat go-live, buffer per ukuran diisi untuk ukuran **fast moving** saja = 0,5 × rata-rata pemakaian bulanan ukuran itu (setelah riwayat pemakaian diimpor). Ukuran lain dibiarkan 0 dulu |
 
@@ -76,10 +76,10 @@ Jawaban atas daftar pertanyaan A1–D10. Setiap butir diberi status:
 | # | Keputusan | Rekomendasi |
 |---|---|---|
 | **D1** Cakupan kunci periode | **Semua dokumen** yang punya tanggal di periode itu, termasuk PO dan kiriman. Lebih mudah dipahami pengguna |
-| **D2** Akses per gudang | User dengan `warehouse_id` terisi hanya bisa **membuat dan posting** di gudangnya, tetapi bisa **melihat** semua gudang. User tanpa `warehouse_id`, super user, dan administrator: semua gudang |
-| **D3** Siapa boleh posting | Semua user boleh posting penerimaan, pemakaian, PO, kiriman. **Penyesuaian (opname/koreksi/scrap) hanya super user** |
-| **D4** Edit dokumen posted oleh user | Boleh, selama periode terbuka **dan** hasil edit tidak membuat stok minus. Jika membuat minus, hanya super user |
-| **D5** Nomor dokumen | Dibuat **saat posting**. Draft memakai nomor sementara (`DRAFT-xxxx`). Tidak ada celah nomor |
+| **D2** Akses per gudang | User dengan `warehouse_id` terisi hanya bisa **membuat dan finalkan** di gudangnya, tetapi bisa **melihat** semua gudang. User tanpa `warehouse_id`, super user, dan administrator: semua gudang |
+| **D3** Siapa boleh finalkan | Semua user boleh finalkan penerimaan, pemakaian, PO, kiriman. **Penyesuaian (opname/koreksi/scrap) hanya super user** |
+| **D4** Edit dokumen final oleh user | Boleh, selama periode terbuka **dan** hasil edit tidak membuat stok minus. Jika membuat minus, hanya super user |
+| **D5** Nomor dokumen | Dibuat **saat finalisasi**. Draft memakai nomor sementara (`DRAFT-xxxx`). Tidak ada celah nomor |
 | **D6** Ambang waspada | **Satu aturan untuk semua tampilan:** waspada jika (stok + sisa order) < titik order ulang × 1,25. Dashboard mengikuti dokumen 04 |
 | **D7** Daya tahan per bahan atau per gudang | **Keduanya, dari rumus yang sama.** Dihitung per bahan per gudang di `vw_stock_runway`, lalu dijumlahkan per gudang untuk dashboard (total stok + sisa order dibagi total pemakaian). Dashboard utama per gudang, halaman detail per bahan |
 | **D8** Log audit | Pakai **spatie/laravel-activitylog** (perlu persetujuanmu karena menambah dependensi). Stabil, umum dipakai, menghemat waktu. Tabelnya `activity_log` tanpa awalan, seperti tabel paket lain |

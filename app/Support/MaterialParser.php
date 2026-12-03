@@ -55,6 +55,24 @@ final class MaterialParser
     }
 
     /**
+     * Nama alloy baku dari tulisan bebas ("3S" menjadi "3003"), atau null bila tidak dikenal.
+     */
+    public static function alloy(string $text): ?string
+    {
+        return self::ALLOYS[mb_strtoupper(trim($text))] ?? null;
+    }
+
+    /**
+     * Temper baku dari tulisan bebas ("soft" menjadi "H0"), atau null bila tidak dikenal.
+     */
+    public static function temper(string $text): ?string
+    {
+        $text = preg_replace(['#1/4\s*HARD#', '#1/2\s*HARD#'], ['H12', 'H14'], mb_strtoupper(trim($text)));
+
+        return self::TEMPERS[$text] ?? null;
+    }
+
+    /**
      * @return Collection<int, object>
      */
     private static function byCode(string $text): Collection

@@ -3,16 +3,19 @@
 use App\Enums\MaterialForm;
 use App\Enums\MovementClass;
 use App\Enums\ProductComponentType;
+use App\Enums\ProductNameStatus;
 use App\Models\Division;
 use App\Models\Machine;
 use App\Models\Material;
 use App\Models\MaterialStockParam;
 use App\Models\Product;
+use App\Models\ProductAlias;
 use App\Models\ProductCategory;
 use App\Models\ProductComponent;
 use App\Models\Supplier;
 use App\Models\Temper;
 use Database\Seeders\RealMasterDataSeeder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @return list<array<string, string>>
@@ -37,14 +40,14 @@ it('mengimpor data real gudang dan aman dijalankan ulang', function () {
 
     $counts = fn () => [
         Material::count(), MaterialStockParam::count(), Product::count(), ProductComponent::count(),
-        ProductCategory::count(), Machine::count(), Supplier::count(), Division::count(), Temper::count(),
+        ProductAlias::count(), DB::table('md_product_divisions')->count(), ProductCategory::count(), Machine::count(), Supplier::count(), Division::count(), Temper::count(),
     ];
     $first = $counts();
 
     $this->seed(RealMasterDataSeeder::class);
 
     expect($counts())->toBe($first)
-        ->and($first)->toBe([822, 457, 899, 1306, 15, 6, 8, 6, 10]);
+        ->and($first)->toBe([822, 457, 559, 991, 1001, 631, 13, 6, 8, 6, 10]);
 });
 
 it('mengisi bahan, parameter stok, produk, dan BOM dari data real sesuai keputusan impor', function () {
@@ -106,16 +109,37 @@ it('mengisi bahan, parameter stok, produk, dan BOM dari data real sesuai keputus
             ->and(Material::where('legacy_codes', 'BBC050-0460DL')->exists() || Material::where('legacy_codes', 'like', '%BBC050-0460DL%')->exists())->toBeTrue();
     })();
 
-    // Mengimpor produk per divisi dengan kode urut dan BOM yang memakai komponen sistem.
+    // Mengimpor produk dengan satu nama baku untuk semua divisi, BOM per divisi, dan alias.
     (function () {
-        expect(Division::where('code', 'A3-MIKADO')->firstOrFail()->products()->count())->toBe(68)
+        $dandang = Product::where('code', 'DANDANG-EKONOMI-36')->firstOrFail();
+        $sarangan = fn (string $division) => $dandang->components()
+            ->where('component', ProductComponentType::Strainer)
+            ->whereHas('division', fn ($q) => $q->where('code', $division))
+            ->firstOrFail();
+
+        expect($dandang->name)->toBe('DANDANG EKONOMI 36')
+            ->and($dandang->name_status)->toBe(ProductNameStatus::Baku)
+            ->and($dandang->divisions()->orderBy('code')->pluck('code')->all())->toBe(['AA-LOCAL', 'AIII'])
+            ->and($sarangan('AA-LOCAL')->material->temper->code)->toBe('H0')
+            ->and($sarangan('AIII')->material->temper->code)->toBe('H12')
+            ->and($dandang->aliases()->where('alias_type', 'nama_hutang_produksi')->pluck('sales_code')->filter()->all())
+            ->toContain('DEKO36', 'DEKOB36', 'ZPEGDEKO36');
+
+        expect(Product::where('name_status', ProductNameStatus::PerluCek)->count())->toBe(260)
+            ->and(Product::where('name_status', ProductNameStatus::Baku)->count())->toBe(191)
+            ->and(Division::where('code', 'A3-MIKADO')->firstOrFail()->products()->count())->toBe(55)
             ->and(Division::where('code', 'A3-MIKADO')->first()->warehouse->code)->toBe('A3-MKD')
-            ->and(Product::where('code', 'like', 'MKD-%')->count())->toBe(68)
-            ->and(Product::where('code', 'MKD-0001')->exists())->toBeTrue()
-            ->and(Product::where('notes', 'like', '%garis miring%')->count())->toBe(74)
             ->and(ProductComponent::where('component', ProductComponentType::Lid)->exists())->toBeTrue()
-            ->and(ProductComponent::where('notes', 'like', '%Komponen asli: kup%')->where('component', ProductComponentType::Other)->exists())->toBeTrue()
-            ->and(ProductComponent::where('pieces_per_unit', '!=', 1)->count())->toBe(0);
+            ->and(ProductComponent::where('component', ProductComponentType::Middle)->exists())->toBeTrue()
+            ->and(ProductComponent::where('pieces_per_unit', '!=', 1)->count())->toBe(0)
+            ->and(ProductAlias::where('alias_norm', 'PC EKO 36')->value('product_id'))->toBe($dandang->id);
+    })();
+
+    // Menggabungkan alias kembar di divisi yang sama dengan semua kode barang jadinya.
+    (function () {
+        $alias = ProductAlias::where('alias_norm', 'WAJAN 26 CM')->whereHas('division', fn ($q) => $q->where('code', 'AIII'))->firstOrFail();
+
+        expect($alias->sales_code)->toBe('WJA26, ZXWJA26');
     })();
 
     // Mengimpor parameter stok per gudang dengan supplier utama.

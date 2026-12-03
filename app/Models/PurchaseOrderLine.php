@@ -40,7 +40,7 @@ class PurchaseOrderLine extends Model
         return $this->belongsTo(Material::class);
     }
 
-    /** Berat yang sudah diterima lewat penerimaan posted (good dan reject, karena barangnya sudah datang). */
+    /** Berat yang sudah diterima lewat penerimaan final (good dan reject, karena barangnya sudah datang). */
     public function receivedKg(): float
     {
         return (float) ReceiptLine::query()

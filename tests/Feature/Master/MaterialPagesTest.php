@@ -10,6 +10,7 @@ use App\Models\Division;
 use App\Models\Material;
 use App\Models\MaterialStockParam;
 use App\Models\Product;
+use App\Models\ProductAlias;
 use App\Models\ProductCategory;
 use App\Models\ProductComponent;
 use App\Models\Supplier;
@@ -180,23 +181,28 @@ it('menampilkan produk pemakai di detail bahan', function () {
     get(route('master.materials.show', $material))->assertOk()->assertSee('Panci Uji');
 });
 
-it('membuat produk lalu mengisi BOM dan menghitung kg per unit', function () {
+it('membuat produk lalu mengisi BOM per divisi dan menghitung kg per unit', function () {
     $category = ProductCategory::factory()->create();
     $division = Division::factory()->create();
 
     Livewire::test(Products::class)
         ->call('create')
         ->set('form.code', 'pc-50')
-        ->set('form.name', 'Panci 50')
+        ->set('form.name', 'panci 50')
         ->set('form.category_id', (string) $category->id)
-        ->set('form.division_id', (string) $division->id)
+        ->set('form.name_status', 'usulan')
         ->call('save')
         ->assertHasNoErrors();
 
     $product = Product::where('code', 'PC-50')->first();
     $body = Material::factory()->create(['alloy_id' => $this->alloy->id, 'temper_id' => $this->temper->id, 'thickness_mm' => 0.5, 'diameter_mm' => 460]);
 
+    expect($product->name)->toBe('PANCI 50')->and($product->divisions)->toHaveCount(0);
+
     Livewire::test(ProductDetail::class, ['product' => $product])
+        ->call('create')
+        ->assertDispatched('toast', message: 'Tambahkan divisi pembuat produk dulu.', kind: 'error')
+        ->call('addDivision', $division->id)
         ->call('create')
         ->set('component', 'body')
         ->set('material_id', $body->id)
@@ -205,6 +211,8 @@ it('membuat produk lalu mengisi BOM dan menghitung kg per unit', function () {
         ->assertHasNoErrors()
         ->assertSee('0,4488 kg');
 
+    expect($product->fresh()->divisions->pluck('id')->all())->toBe([$division->id]);
+
     Livewire::test(ProductDetail::class, ['product' => $product])
         ->call('create')
         ->set('component', 'body')
@@ -212,4 +220,55 @@ it('membuat produk lalu mengisi BOM dan menghitung kg per unit', function () {
         ->set('pieces_per_unit', '1')
         ->call('save')
         ->assertHasErrors('material_id');
+});
+
+it('memisahkan BOM per divisi dan menyalinnya ke divisi lain yang masih kosong', function () {
+    $aa = Division::factory()->create(['code' => 'AA-UJI']);
+    $a3 = Division::factory()->create(['code' => 'A3-UJI']);
+    $product = Product::factory()->create(['name' => 'DANDANG EKONOMI 36']);
+    $material = Material::factory()->create(['alloy_id' => $this->alloy->id, 'temper_id' => $this->temper->id]);
+    ProductComponent::factory()->create(['product_id' => $product->id, 'division_id' => $aa->id, 'material_id' => $material->id, 'pieces_per_unit' => 2]);
+
+    expect($product->divisions()->pluck('code')->all())->toBe(['AA-UJI']);
+
+    $page = Livewire::test(ProductDetail::class, ['product' => $product])
+        ->assertSee('AA-UJI')
+        ->call('addDivision', $a3->id)
+        ->assertSet('divisionId', $a3->id)
+        ->assertSee('BOM A3-UJI masih kosong')
+        ->call('copyBom', $aa->id)
+        ->assertDispatched('toast', message: '1 komponen disalin ke A3-UJI.');
+
+    expect(ProductComponent::where('product_id', $product->id)->where('division_id', $a3->id)->value('pieces_per_unit'))->toBe('2.00');
+
+    $page->call('copyBom', $aa->id)
+        ->assertDispatched('toast', message: 'BOM divisi ini sudah ada isinya. Hapus dulu bila ingin menyalin ulang.', kind: 'error');
+
+    expect(ProductComponent::where('product_id', $product->id)->count())->toBe(2);
+});
+
+it('mencari produk lewat nama lama dan kode barang jadi, dan menolak nama yang sudah jadi alias', function () {
+    $dandang = Product::factory()->create(['name' => 'DANDANG EKONOMI 36', 'code' => 'DANDANG-EKONOMI-36']);
+    Product::factory()->create(['name' => 'PANCI TD 16', 'code' => 'PANCI-TD-16']);
+    ProductAlias::factory()->create(['product_id' => $dandang->id, 'alias' => 'PC.EKO 36']);
+    ProductAlias::factory()->create(['product_id' => $dandang->id, 'alias' => 'DANDANG EKONOMI (B) 36 CM', 'sales_code' => 'DEKOB36']);
+
+    Livewire::test(Products::class)
+        ->set('search', 'eko 36')
+        ->assertSee('DANDANG EKONOMI 36')
+        ->assertDontSee('PANCI TD 16')
+        ->set('search', 'dekob36')
+        ->assertSee('DANDANG EKONOMI 36')
+        ->assertDontSee('PANCI TD 16');
+
+    Livewire::test(Products::class)
+        ->call('create')
+        ->set('form.code', 'PC-EKO-36')
+        ->set('form.name', 'pc.eko 36')
+        ->set('form.category_id', (string) ProductCategory::factory()->create()->id)
+        ->call('save')
+        ->assertHasErrors('form.name')
+        ->set('form.name', 'dandang ekonomi 36')
+        ->call('save')
+        ->assertHasErrors('form.name');
 });

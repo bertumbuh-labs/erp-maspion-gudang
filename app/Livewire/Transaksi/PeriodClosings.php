@@ -4,8 +4,10 @@ namespace App\Livewire\Transaksi;
 
 use App\Enums\DocumentStatus;
 use App\Models\Adjustment;
+use App\Models\Conversion;
 use App\Models\Issue;
 use App\Models\PeriodClosing;
+use App\Models\ProductionReturn;
 use App\Models\Receipt;
 use App\Models\Transfer;
 use App\Models\Warehouse;
@@ -54,7 +56,7 @@ class PeriodClosings extends Component
         $drafts = $this->draftCount($warehouse->id, $period);
 
         if ($drafts > 0) {
-            $this->dispatch('toast', message: "Masih ada {$drafts} dokumen draft di {$warehouse->code} pada {$period}. Posting atau hapus dulu sebelum mengunci.", kind: 'error');
+            $this->dispatch('toast', message: "Masih ada {$drafts} dokumen draft di {$warehouse->code} pada {$period}. Finalkan atau hapus dulu sebelum mengunci.", kind: 'error');
 
             return;
         }
@@ -147,7 +149,7 @@ class PeriodClosings extends Component
             ->where($column, $warehouseId)
             ->count();
 
-        return $drafts(Receipt::class) + $drafts(Issue::class) + $drafts(Adjustment::class)
+        return $drafts(Receipt::class) + $drafts(Issue::class) + $drafts(Adjustment::class) + $drafts(Conversion::class) + $drafts(ProductionReturn::class)
             + Transfer::query()->where('status', DocumentStatus::Draft->value)->whereBetween('doc_date', [$start, $end])
                 ->where(fn (Builder $query) => $query->where('from_warehouse_id', $warehouseId)->orWhere('to_warehouse_id', $warehouseId))
                 ->count();

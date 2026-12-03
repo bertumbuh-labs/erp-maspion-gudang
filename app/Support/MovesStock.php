@@ -5,7 +5,7 @@ namespace App\Support;
 use Illuminate\Support\Collection;
 
 /**
- * Dokumen yang mengubah stok dan menulis ke buku stok saat posting.
+ * Dokumen yang mengubah stok dan menulis ke buku stok saat finalisasi.
  */
 interface MovesStock
 {
@@ -23,6 +23,6 @@ interface MovesStock
      */
     public function warehouseIds(): array;
 
-    /** Periksa aturan bisnis khusus jenis dokumen sebelum diposting. Lempar StockException bila gagal. */
+    /** Periksa aturan bisnis khusus jenis dokumen sebelum difinalkan. Lempar StockException bila gagal. */
     public function assertPostable(): void;
 }

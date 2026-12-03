@@ -92,7 +92,7 @@ class AiHelp extends Component
                 'Bagaimana cara mencatat penerimaan bahan?',
                 'Kenapa pemakaian saya ditolak karena stok tidak cukup?',
                 'Cara menghitung berat bahan circle?',
-                'Apa bedanya Draft dan Posting?',
+                'Apa bedanya Draft dan Final?',
             ],
         ]);
     }

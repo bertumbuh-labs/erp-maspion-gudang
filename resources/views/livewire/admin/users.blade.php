@@ -27,7 +27,7 @@
                         <td>{{ $user->username }}</td>
                         <td>{{ $user->roleLabel() }}</td>
                         <td>{{ $user->warehouse?->code ?? 'Semua gudang' }}</td>
-                        <td>
+                        <td class="whitespace-nowrap">
                             @if ($user->is_active)
                                 <x-status level="ok">Aktif</x-status>
                             @else
@@ -38,32 +38,16 @@
                             {{ $user->last_login_at?->translatedFormat('j M Y, H.i') ?? 'Belum pernah' }}
                         </td>
                         <td>
-                            <div class="flex items-center justify-end gap-2">
-                                <x-button wire:click="edit({{ $user->id }})" class="h-8 px-3">
-                                    <x-icon name="pencil" />
-                                    Edit
-                                    <span class="sr-only">{{ $user->name }}</span>
-                                </x-button>
+                            <div class="flex flex-nowrap items-center justify-end gap-2">
+                                <x-icon-button icon="pencil" label="Edit {{ $user->name }}" wire:click="edit({{ $user->id }})" />
 
                                 @unless ($user->is(auth()->user()))
-                                    <x-button wire:click="resetPassword({{ $user->id }})" confirm="Reset password {{ $user->name }}? Password lama tidak berlaku lagi." confirm-title="Reset password" confirm-label="Reset password" confirm-danger class="h-8 px-3">
-                                        <x-icon name="key-round" />
-                                        Reset password
-                                        <span class="sr-only">{{ $user->name }}</span>
-                                    </x-button>
+                                    <x-icon-button icon="key-round" label="Reset password {{ $user->name }}" wire:click="resetPassword({{ $user->id }})" confirm="Reset password {{ $user->name }}? Password lama tidak berlaku lagi." confirm-title="Reset password" confirm-label="Reset password" confirm-danger />
 
                                     @if ($user->is_active)
-                                        <x-button wire:click="deactivate({{ $user->id }})" confirm="Nonaktifkan {{ $user->name }}? User ini langsung keluar dan tidak bisa login. Riwayat transaksinya tetap tersimpan." confirm-title="Nonaktifkan user" confirm-label="Nonaktifkan" confirm-danger class="h-8 px-3">
-                                            <x-icon name="user-x" />
-                                            Nonaktifkan
-                                            <span class="sr-only">{{ $user->name }}</span>
-                                        </x-button>
+                                        <x-icon-button icon="user-x" label="Nonaktifkan {{ $user->name }}" wire:click="deactivate({{ $user->id }})" confirm="Nonaktifkan {{ $user->name }}? User ini langsung keluar dan tidak bisa login. Riwayat transaksinya tetap tersimpan." confirm-title="Nonaktifkan user" confirm-label="Nonaktifkan" confirm-danger />
                                     @else
-                                        <x-button wire:click="activate({{ $user->id }})" class="h-8 px-3">
-                                            <x-icon name="user-check" />
-                                            Aktifkan
-                                            <span class="sr-only">{{ $user->name }}</span>
-                                        </x-button>
+                                        <x-icon-button icon="user-check" label="Aktifkan {{ $user->name }}" wire:click="activate({{ $user->id }})" />
                                     @endif
                                 @endunless
                             </div>
@@ -77,11 +61,14 @@
     {{-- Tambah / edit user --}}
     <x-dialog :show="$showForm" :title="$editingId ? 'Edit user' : 'Tambah user'">
         <form wire:submit="save" class="flex flex-col gap-4" novalidate>
-            <x-input label="Nama lengkap" name="name" wire:model="name" autocomplete="off" autofocus :error="$errors->first('name')" />
+            <x-required-note />
+
+            <x-input label="Nama lengkap" name="name" required wire:model="name" autocomplete="off" autofocus :error="$errors->first('name')" />
 
             <x-input
                 label="Username"
                 name="username"
+                required
                 wire:model="username"
                 autocomplete="off"
                 autocapitalize="none"
@@ -91,7 +78,7 @@
 
             <x-input label="Email (opsional)" name="email" type="email" wire:model="email" autocomplete="off" :error="$errors->first('email')" />
 
-            <x-select label="Level" name="role" wire:model="role" :disabled="$editingSelf" :error="$errors->first('role')">
+            <x-select label="Level" name="role" required wire:model="role" :disabled="$editingSelf" :error="$errors->first('role')">
                 @foreach ($roles as $roleOption)
                     <option value="{{ $roleOption->value }}">{{ $roleOption->label() }}</option>
                 @endforeach

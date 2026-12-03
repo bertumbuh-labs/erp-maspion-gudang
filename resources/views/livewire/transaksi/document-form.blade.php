@@ -5,8 +5,8 @@
     $isVoid = $status === 'void';
     $statusEnum = \App\Enums\DocumentStatus::from($status);
     $stockNote = $isStockDocument
-        ? 'Perubahan dokumen posted membuat jurnal pembalik di buku stok, lalu menulis ulang gerakannya.'
-        : 'Perubahan dokumen posted langsung tersimpan.';
+        ? 'Perubahan dokumen final membuat jurnal pembalik di buku stok, lalu menulis ulang gerakannya.'
+        : 'Perubahan dokumen final langsung tersimpan.';
 @endphp
 
 <div>
@@ -17,20 +17,32 @@
             @if ($document)
                 <p class="type-small mt-1">
                     @if ($isPosted && $document->poster)
-                        Diposting oleh {{ $document->poster->name }}, {{ $document->posted_at?->format('d-m-Y H:i') }}
+                        Difinalkan oleh {{ $document->poster->name }}, {{ $document->posted_at?->format('d-m-Y H:i') }}
                     @elseif ($isVoid)
                         Dibatalkan oleh {{ $document->voider?->name ?? '—' }}, {{ $document->voided_at?->format('d-m-Y H:i') }}. Alasan: {{ $document->void_reason }}
                     @endif
                     @if ($document->negative_override_reason)
-                        · Diposting minus. Alasan: {{ $document->negative_override_reason }}
+                        · Difinalkan minus. Alasan: {{ $document->negative_override_reason }}
                     @endif
                 </p>
             @endif
         </div>
-        <x-status :level="$isNew ? 'watch' : $statusEnum->level()">{{ $isNew ? 'Baru' : $statusEnum->label() }}</x-status>
+        <div class="flex flex-wrap items-center gap-2">
+            @foreach ($exportLinks as $link)
+                <x-button :href="$link['url']">
+                    <x-icon :name="$link['icon']" />
+                    {{ $link['label'] }}
+                </x-button>
+            @endforeach
+            <x-status :level="$isNew ? 'watch' : $statusEnum->level()">{{ $isNew ? 'Baru' : $statusEnum->label() }}</x-status>
+        </div>
     </header>
 
     <form @if ($isPosted) x-on:submit.prevent @else wire:submit="save" @endif class="flex flex-col gap-6" novalidate>
+        @if ($canEdit)
+            <x-required-note />
+        @endif
+
         <x-panel title="Header">
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 @foreach ($headerFields as $field)
@@ -55,9 +67,9 @@
             <x-table :caption="'Baris '.strtolower($title)">
                 <thead>
                     <tr>
-                        <th scope="col">#</th>
+                        <th scope="col" class="whitespace-nowrap">#</th>
                         @foreach ($lineFields as $field)
-                            <th scope="col" @class(['text-right' => ($field['type'] ?? '') === 'number'])>{{ $field['label'] }}</th>
+                            <th scope="col" @class(['text-right' => ($field['type'] ?? '') === 'number'])>{{ $field['label'] }}@if ($field['required'] ?? false) <x-required-mark />@endif</th>
                         @endforeach
                         @if ($showLineInfo)
                             <th scope="col">Keterangan</th>
@@ -68,7 +80,7 @@
                 <tbody>
                     @foreach ($lines as $index => $line)
                         <tr wire:key="line-{{ $line['_key'] }}">
-                            <td class="num">{{ $index + 1 }}</td>
+                            <td class="num whitespace-nowrap">{{ $index + 1 }}</td>
                             @foreach ($lineFields as $field)
                                 <td @class(['min-w-72' => ($field['type'] ?? '') === 'material', 'min-w-40' => ($field['type'] ?? '') === 'select', 'min-w-28' => ! in_array($field['type'] ?? '', ['material', 'select'], true)])>
                                     @include('livewire.transaksi.partials.field', [
@@ -119,7 +131,7 @@
                             label="Alasan bila stok menjadi minus"
                             name="negativeReason"
                             wire:model="negativeReason"
-                            hint="Hanya super user. Kosongkan bila stok cukup. Posting yang membuat stok minus ditolak tanpa alasan ini."
+                            hint="Hanya super user. Kosongkan bila stok cukup. Finalisasi yang membuat stok minus ditolak tanpa alasan ini."
                             maxlength="160"
                             autocomplete="off"
                         />
@@ -149,9 +161,9 @@
                                 wire:click="post"
                                 wire:loading.attr="disabled"
                                 confirm="Dokumen mendapat nomor final{{ $isStockDocument ? ' dan stok langsung berubah' : '' }}. Mengubah dokumen setelah ini butuh hak khusus."
-                                confirm-title="Posting {{ strtolower($title) }}"
-                                confirm-label="Posting"
-                            >Posting</x-button>
+                                confirm-title="Finalkan {{ strtolower($title) }}"
+                                confirm-label="Finalkan"
+                            >Finalkan</x-button>
                         @endif
 
                         @if ($canEdit && $isDraft && ! $isNew)
@@ -159,7 +171,7 @@
                                 type="button"
                                 variant="danger"
                                 wire:click="discard"
-                                confirm="Draft dihapus permanen. Dokumen yang sudah diposting tidak bisa dihapus."
+                                confirm="Draft dihapus permanen. Dokumen yang sudah final tidak bisa dihapus."
                                 confirm-title="Hapus draft"
                                 confirm-label="Hapus"
                                 confirm-danger

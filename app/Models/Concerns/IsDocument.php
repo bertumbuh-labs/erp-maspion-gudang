@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 
 /**
  * Perilaku bersama header dokumen transaksi (docs 04 bagian 2): status, nomor sementara,
- * penanda author, dan audit. Nomor final dibuat oleh DocumentNumbers saat posting.
+ * penanda author, dan audit. Nomor final dibuat oleh DocumentNumbers saat finalisasi.
  *
  * @property DocumentStatus $status
  */

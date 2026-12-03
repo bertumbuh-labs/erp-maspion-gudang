@@ -4,7 +4,7 @@ Semua angka di bawah memakai **kg** kecuali disebut lain. 1 ton = 1.000 kg. Pemi
 
 ## 1. Bagaimana stok dihitung
 
-- Setiap penerimaan, pemakaian, transfer, dan penyesuaian yang **diposting** menulis gerakan ke **buku stok**: angka **positif** untuk masuk, **negatif** untuk keluar.
+- Setiap penerimaan, pemakaian, transfer, dan penyesuaian yang **final** menulis gerakan ke **buku stok**: angka **positif** untuk masuk, **negatif** untuk keluar.
 - **Stok = jumlah semua gerakan** per **gudang + bahan + status** (Baik / Reject).
 - Buku stok **tidak pernah diubah atau dihapus**. Kesalahan dibetulkan dengan jurnal pembalik (otomatis saat dokumen diedit atau dibatalkan).
 - PO dan Kiriman **tidak** memengaruhi stok.
@@ -63,10 +63,10 @@ Contoh: produk memakai 1 body circle 0,90 × 950 (1,7224 kg). Memproduksi 2.500 
 ## 3. Sisa order
 
 ```
-sisa order (kg) = dipesan − sudah diterima sebelum go-live − diterima (penerimaan posted) − ditutup
+sisa order (kg) = dipesan − sudah diterima sebelum go-live − diterima (penerimaan final) − ditutup
 ```
 
-Contoh: dipesan 20.000, sebelum go-live 4.000, penerimaan posted 9.000 (termasuk 500 reject), ditutup 1.000 → sisa = 20.000 − 4.000 − 9.000 − 1.000 = **6.000 kg**. Barang reject ikut dihitung sebagai "diterima".
+Contoh: dipesan 20.000, sebelum go-live 4.000, penerimaan final 9.000 (termasuk 500 reject), ditutup 1.000 → sisa = 20.000 − 4.000 − 9.000 − 1.000 = **6.000 kg**. Barang reject ikut dihitung sebagai "diterima".
 
 Status baris: **Belum diterima** (belum ada penerimaan), **Sebagian**, **Selesai** (sisa ≤ 0), **Ditutup** (sisa ditutup manual).
 
@@ -89,7 +89,7 @@ Contoh: packing list 21.000, timbang 20.700 → selisih −300 kg = −1,43% →
 selisih = hasil hitung fisik − stok sistem pada tanggal dokumen
 ```
 
-Contoh: hitung fisik 8.420, sistem 8.650 → selisih **−230 kg** (stok sistem dikurangi 230). Stok sistem dihitung ulang saat posting, jadi gunakan tanggal dokumen yang tepat (tanggal hitung fisik).
+Contoh: hitung fisik 8.420, sistem 8.650 → selisih **−230 kg** (stok sistem dikurangi 230). Stok sistem dihitung ulang saat finalisasi, jadi gunakan tanggal dokumen yang tepat (tanggal hitung fisik).
 
 ## 6. Rata-rata pemakaian
 
@@ -101,7 +101,7 @@ pemakaian harian               = pemakaian rata-rata per bulan ÷ 30
 ```
 
 - "12 bulan penuh terakhir" **tidak termasuk bulan berjalan**.
-- Pemakaian = jumlah gerakan **Pemakaian** (sudah memperhitungkan pembatalan/koreksi dokumen) ditambah riwayat pemakaian sebelum go-live bila ada. **Transfer dan opname tidak dihitung** sebagai pemakaian.
+- Pemakaian = jumlah gerakan **Pemakaian** (sudah memperhitungkan pembatalan/koreksi dokumen) ditambah riwayat pemakaian sebelum go-live bila ada. **Transfer, konversi bahan, dan opname tidak dihitung** sebagai pemakaian.
 - Jumlah bulan tersedia dihitung dari bulan pemakaian pertama di gudang itu (maks. 12). Bila **kurang dari 3 bulan**, status **Riwayat kurang** (belum bisa menilai).
 - Bahan tanpa pemakaian sama sekali dalam 12 bulan, atau berkelas **Tidak bergerak**, berstatus **Tidak dihitung**.
 

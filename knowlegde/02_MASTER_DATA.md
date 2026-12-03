@@ -25,8 +25,8 @@ Urutan mengisi bila membuat dari nol: Gudang → Divisi → Supplier → Alloy �
 | **Temper** | Kekerasan bahan | Kode, Nama, alias |
 | **Bahan baku** | Spesifikasi bahan (inti) | Lihat bagian 3 |
 | **Mesin** | Mesin / pos pemakaian per divisi | Kode, Nama, Divisi |
-| **Kelompok produk** | Panci, Tutup, Teko & ketel, Loyang, dan lainnya | Kode, Nama |
-| **Produk** | Barang jadi | Kode, Nama, Kelompok, **Divisi pemilik**, Ukuran, Kode di sistem penjualan |
+| **Kelompok produk** | Panci, Teko & ketel, Dandang, Loyang, Baskom, dan lainnya | Kode, Nama |
+| **Produk** | Barang jadi, **satu nama baku untuk semua divisi** (contoh DANDANG EKONOMI 36) | Kode, Nama baku, Kelompok, Ukuran, Status nama. Divisi pembuat tercatat otomatis dari BOM |
 
 ### Divisi per gudang (data yang ada)
 
@@ -133,13 +133,22 @@ H11, H22, dan T6 dipakai apa adanya. Penulisan yang belum dikenal (WARNA, 1/5 H,
 
 ## 7. Produk dan BOM
 
-Detail produk menampilkan **Komposisi bahan (BOM)**: bahan apa saja yang dipakai satu unit produk.
+**Satu barang jadi = satu nama baku untuk semua divisi.** Contoh: "PC EKO 36" (AA LOCAL) dan "Ekonomi 36" (AIII) adalah satu produk, **DANDANG EKONOMI 36**. Nama lama per divisi dan kode barang jadi (DEKO36 di AA, DEKOB36 di AIII) disimpan sebagai **nama lama** (alias).
 
-- Tombol **Tambah** komponen: **Komponen** (Body, Tutup, Sarangan, Pantat, Handle, Lainnya), **Bahan**, **Lembar per unit**, **Susut (%)** (opsional, hanya analisis), Catatan.
-- Kebutuhan circle per unit produk = **Lembar per unit × berat per lembar bahan**.
-- Satu produk punya **satu divisi pemilik**. Produk yang sama di divisi lain dibuat sebagai produk terpisah dengan kode berbeda.
+Aturan nama produk: **JENIS + VARIAN + UKURAN**, huruf besar, tanpa singkatan jenis (TEKO, bukan TK), ukuran tanpa "cm" (liter ditulis `L`, contoh TEKO AIC 3 L), tanpa nama komponen (bukan "PC EKO 36" atau "SAR EKO 36"). Nama yang sudah dipakai produk lain, atau sudah menjadi nama lama produk lain, ditolak: pakai produk yang ada lalu tambahkan BOM divisinya.
+
+**Status nama:** Baku (sudah pasti), Usulan (wajar tetapi baru dari satu sumber), Perlu dicek (nama hanya ukuran, gabungan beberapa produk, atau singkatan yang belum dikenal). Produk Perlu dicek diimpor apa adanya, dirapikan dari halaman produk.
+
+**Mencari produk:** kotak Cari di daftar produk juga mengenali nama lama dan kode barang jadi. Mengetik "EKO 36" atau "DEKOB36" menemukan DANDANG EKONOMI 36.
+
+Detail produk menampilkan **Komposisi bahan (BOM) per divisi** dalam tab, satu tab per divisi pembuat, lalu daftar **Nama lama dan kode barang jadi**.
+
+- Pilih tab divisi, lalu tombol **Tambah** komponen: **Komponen** (Body, Tutup, Sarangan, Pantat, Pegangan, Tengahan, Bawahan, Lepek, Mulut teko, Lainnya), **Bahan**, **Lembar per unit**, **Susut (%)** (opsional, hanya analisis), Catatan.
+- **Tambah divisi** (di samping tab) untuk divisi yang juga membuat produk ini. Bila BOM divisi baru masih kosong, tombol **Salin BOM dari …** menyalin BOM divisi lain supaya tidak mengetik ulang.
+- BOM bisa **berbeda per divisi**. Contoh DANDANG EKONOMI 36: body sama (0,65 × 680), tetapi sarangan dan tutup AA LOCAL memakai temper H0, AIII memakai H12.
+- Kebutuhan circle per unit produk = **Lembar per unit × berat per lembar bahan**, memakai BOM divisi yang memproduksi.
 - Satu ukuran circle boleh dipakai banyak produk, dan satu produk boleh butuh beberapa circle (body, tutup, dan lain-lain).
-- Produk dan BOM saat ini diimpor apa adanya dari file gudang: nama dan kelompok produk sebagian masih perkiraan, dan beberapa nama memuat garis miring (varian). Perlu dirapikan bertahap oleh penanggung jawab tiap divisi.
+- Lembar per unit masih **1** untuk semua produk (file gudang tidak mencatat jumlah lembar). Perlu dirapikan bertahap oleh penanggung jawab tiap divisi.
 - **Produk tidak wajib** diisi saat mencatat pemakaian (kolom Produk di Pemakaian opsional).
 
 ## 8. Pertanyaan umum master data
@@ -148,7 +157,7 @@ Detail produk menampilkan **Komposisi bahan (BOM)**: bahan apa saja yang dipakai
 
 **Mesin tidak muncul di Pemakaian.** Mesin difilter oleh divisi. Pilih Divisi dulu. Bila "Divisi ini belum punya mesin", tambahkan mesinnya di Master data → Mesin.
 
-**Produk tidak muncul di Pemakaian.** Sama: produk difilter menurut divisi pemilik.
+**Produk tidak muncul di Pemakaian.** Sama: produk difilter menurut divisi pembuatnya. Produk muncul bila divisi itu punya BOM untuk produk tersebut (atau divisinya ditambahkan di halaman produk).
 
 **Saya salah membuat bahan, bagaimana?** Edit bahan (semua level), atau nonaktifkan. Hapus hanya bila belum dipakai dan hanya Super User/Administrator.
 

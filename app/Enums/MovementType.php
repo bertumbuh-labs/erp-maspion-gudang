@@ -12,6 +12,9 @@ enum MovementType: string
     case TransferOut = 'transfer_out';
     case TransferIn = 'transfer_in';
     case Adjustment = 'adjustment';
+    case ConversionOut = 'conversion_out';
+    case ConversionIn = 'conversion_in';
+    case Return = 'return';
 
     public function label(): string
     {
@@ -21,6 +24,9 @@ enum MovementType: string
             self::TransferOut => 'Transfer keluar',
             self::TransferIn => 'Transfer masuk',
             self::Adjustment => 'Penyesuaian',
+            self::ConversionOut => 'Konversi keluar',
+            self::ConversionIn => 'Konversi masuk',
+            self::Return => 'Retur produksi',
         };
     }
 }

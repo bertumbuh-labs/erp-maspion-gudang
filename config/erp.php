@@ -37,4 +37,19 @@ return [
         'per_day' => 150,
     ],
 
+    /*
+    | Identitas perusahaan di dokumen yang dikirim keluar (PDF dan Excel order ke supplier).
+    | Logo dibaca dari storage/app/public, lalu otomatis dipangkas dari ruang putih di sekelilingnya.
+    */
+    'company' => [
+        'name' => 'PT Maspion',
+        'address' => '38-40 Kembang Jepun Street, Nyamplungan, Pabean Cantikan, Surabaya 60263, East Java, Indonesia',
+        'phone' => '+62-31-3530333, 3531445, 3541040',
+        'email' => 'marketing@logamjawa.com',
+        'logo' => storage_path('app/public/PT_MASPION_9f405975fa.webp'),
+        'brand_red' => 'E31E24',
+        'brand_deep' => '9E1022',
+        'brand_tint' => 'FCEBEC',
+    ],
+
 ];

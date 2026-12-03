@@ -8,7 +8,7 @@ use App\Services\Stock\StockBalance;
 use App\Support\StockException;
 
 /**
- * Pindah bahan antar gudang (docs 04 bagian 7). Dibuat dan diposting oleh user gudang asal.
+ * Pindah bahan antar gudang (docs 04 bagian 7). Dibuat dan difinalkan oleh user gudang asal.
  */
 class TransferForm extends DocumentForm
 {

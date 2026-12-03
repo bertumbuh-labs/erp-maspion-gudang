@@ -45,7 +45,7 @@
                         @foreach ($columns as $column)
                             <td @class(['num text-right' => $column['numeric'] ?? false, 'font-semibold' => $loop->first])>{{ $column['value']($row) ?? '—' }}</td>
                         @endforeach
-                        <td>
+                        <td class="whitespace-nowrap">
                             @if ($row->is_active)
                                 <x-status level="ok">Aktif</x-status>
                             @else
@@ -53,27 +53,16 @@
                             @endif
                         </td>
                         <td>
-                            <div class="flex flex-wrap justify-end gap-2">
+                            <div class="flex flex-nowrap items-center justify-end gap-2">
                                 @if ($rowActionsView)
                                     @include($rowActionsView, ['row' => $row])
                                 @endif
                                 @can('master.update')
-                                    <x-button wire:click="edit({{ $row->getKey() }})" class="h-8 px-3">
-                                        <x-icon name="pencil" />
-                                        Edit
-                                        <span class="sr-only">{{ $row->code ?? $row->getKey() }}</span>
-                                    </x-button>
-                                    <x-button wire:click="toggleActive({{ $row->getKey() }})" class="h-8 px-3">
-                                        {{ $row->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
-                                        <span class="sr-only">{{ $row->code ?? $row->getKey() }}</span>
-                                    </x-button>
+                                    <x-icon-button icon="pencil" label="Edit {{ $row->code ?? $row->getKey() }}" wire:click="edit({{ $row->getKey() }})" />
+                                    <x-icon-button :icon="$row->is_active ? 'eye-off' : 'eye'" label="{{ $row->is_active ? 'Nonaktifkan' : 'Aktifkan' }} {{ $row->code ?? $row->getKey() }}" wire:click="toggleActive({{ $row->getKey() }})" />
                                 @endcan
                                 @can('master.delete')
-                                    <x-button wire:click="delete({{ $row->getKey() }})" confirm="Hapus {{ $row->code ?? $row->name }}? Data yang sudah dipakai tidak bisa dihapus, hanya dinonaktifkan." confirm-title="Hapus {{ $singular }}" confirm-label="Hapus" confirm-danger class="h-8 px-3">
-                                        <x-icon name="trash-2" />
-                                        Hapus
-                                        <span class="sr-only">{{ $row->code ?? $row->getKey() }}</span>
-                                    </x-button>
+                                    <x-icon-button icon="trash-2" label="Hapus {{ $row->code ?? $row->getKey() }}" wire:click="delete({{ $row->getKey() }})" confirm="Hapus {{ $row->code ?? $row->name }}? Data yang sudah dipakai tidak bisa dihapus, hanya dinonaktifkan." confirm-title="Hapus {{ $singular }}" confirm-label="Hapus" confirm-danger />
                                 @endcan
                             </div>
                         </td>
@@ -89,14 +78,17 @@
 
     <x-dialog :show="$showForm" :title="($editingId ? 'Edit ' : 'Tambah ').$singular">
         <form wire:submit="save" class="flex flex-col gap-4" novalidate>
+            <x-required-note />
+
             @foreach ($fields as $field)
                 @php
                     $type = $field['type'] ?? 'text';
                     $error = $errors->first('form.'.$field['name']);
+                    $required = \App\Support\FieldRules::isRequired($field['rules'] ?? null);
                 @endphp
 
                 @if ($type === 'select')
-                    <x-select :label="$field['label']" :name="'form_'.$field['name']" wire:model="form.{{ $field['name'] }}" :error="$error">
+                    <x-select :label="$field['label']" :name="'form_'.$field['name']" wire:model="form.{{ $field['name'] }}" :error="$error" :required="$required">
                         <option value="">{{ $field['placeholder'] ?? 'Pilih…' }}</option>
                         @foreach ($field['options'] as $value => $label)
                             <option value="{{ $value }}">{{ $label }}</option>
@@ -104,8 +96,8 @@
                     </x-select>
                 @elseif ($type === 'textarea')
                     <div>
-                        <label for="f-form-{{ $field['name'] }}" class="mb-1 block type-body font-semibold">{{ $field['label'] }}</label>
-                        <textarea id="f-form-{{ $field['name'] }}" rows="3" wire:model="form.{{ $field['name'] }}" class="w-full rounded-control border border-rule bg-sheet px-3 py-2 type-body text-graphite"></textarea>
+                        <label for="f-form-{{ $field['name'] }}" class="mb-1 block type-body font-semibold">{{ $field['label'] }}@if ($required) <x-required-mark />@endif</label>
+                        <textarea id="f-form-{{ $field['name'] }}" rows="3" @if ($required) aria-required="true" @endif wire:model="form.{{ $field['name'] }}" class="w-full rounded-control border border-rule bg-sheet px-3 py-2 type-body text-graphite"></textarea>
                     </div>
                 @else
                     <x-input
@@ -116,6 +108,7 @@
                         :step="$field['step'] ?? null"
                         :hint="$field['hint'] ?? null"
                         :error="$error"
+                        :required="$required"
                         autocomplete="off"
                         :autofocus="$loop->first"
                     />

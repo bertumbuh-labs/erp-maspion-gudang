@@ -33,7 +33,7 @@ enum Role: string
             'trx.view', 'trx.create', 'trx.update', 'trx.post',
         ];
 
-        $supervisor = [...$base, 'master.delete', 'trx.void', 'period.close', 'adjustment.post', 'po.close'];
+        $supervisor = [...$base, 'master.delete', 'trx.void', 'period.close', 'adjustment.post', 'po.close', 'mcp.sql', 'mcp.write'];
 
         return match ($this) {
             self::User => $base,
@@ -41,6 +41,7 @@ enum Role: string
             self::Administrator => [
                 ...$supervisor,
                 'period.reopen', 'user.manage', 'audit.view', 'settings.manage',
+                'mcp.use', 'mcp.manage',
             ],
         };
     }

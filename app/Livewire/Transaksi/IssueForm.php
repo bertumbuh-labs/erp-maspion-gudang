@@ -115,7 +115,7 @@ class IssueForm extends DocumentForm
                 throw new StockException('Mesin yang dipilih bukan milik divisi ini.');
             }
 
-            if (filled($line['product_id']) && ! Product::query()->whereKey((int) $line['product_id'])->where('division_id', $divisionId)->exists()) {
+            if (filled($line['product_id']) && ! Product::query()->whereKey((int) $line['product_id'])->whereHas('divisions', fn ($query) => $query->whereKey($divisionId))->exists()) {
                 throw new StockException('Produk yang dipilih bukan milik divisi ini.');
             }
         }
@@ -141,7 +141,7 @@ class IssueForm extends DocumentForm
             return [];
         }
 
-        return Product::query()->active()->where('division_id', (int) $this->header['division_id'])
+        return Product::query()->active()->whereHas('divisions', fn ($query) => $query->whereKey((int) $this->header['division_id']))
             ->orderBy('code')->get(['id', 'code', 'name'])
             ->mapWithKeys(fn (Product $product) => [$product->id => $product->code.' · '.$product->name])
             ->all();

@@ -2,7 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Models\Division;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -18,7 +17,7 @@ class ProductFactory extends Factory
             'code' => strtoupper(fake()->unique()->bothify('P??-###')),
             'name' => 'Produk '.fake()->unique()->word(),
             'category_id' => ProductCategory::factory(),
-            'division_id' => Division::factory(),
+            'name_status' => 'baku',
             'is_active' => true,
         ];
     }

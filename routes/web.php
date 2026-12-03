@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\LogoutController;
+use App\Http\Controllers\PurchaseOrderExportController;
+use App\Livewire\Admin\ClaudeAccess;
 use App\Livewire\Admin\Users;
 use App\Livewire\Auth\ChangePassword;
 use App\Livewire\Auth\Login;
@@ -52,6 +54,8 @@ Route::middleware('auth')->group(function () {
                 'receipts' => ['penerimaan', Transaksi\ReceiptIndex::class, Transaksi\ReceiptForm::class],
                 'issues' => ['pemakaian', Transaksi\IssueIndex::class, Transaksi\IssueForm::class],
                 'transfers' => ['transfer', Transaksi\TransferIndex::class, Transaksi\TransferForm::class],
+                'returns' => ['retur-produksi', Transaksi\ProductionReturnIndex::class, Transaksi\ProductionReturnForm::class],
+                'conversions' => ['konversi', Transaksi\ConversionIndex::class, Transaksi\ConversionForm::class],
                 'adjustments' => ['opname', Transaksi\AdjustmentIndex::class, Transaksi\AdjustmentForm::class],
             ];
 
@@ -60,6 +64,9 @@ Route::middleware('auth')->group(function () {
                 Route::get("/{$path}/baru", $form)->middleware('permission:trx.create')->name("{$name}.create");
                 Route::get("/{$path}/{document}", $form)->whereNumber('document')->name("{$name}.edit");
             }
+
+            Route::get('/order/{document}/pdf', [PurchaseOrderExportController::class, 'pdf'])->whereNumber('document')->name('orders.pdf');
+            Route::get('/order/{document}/excel', [PurchaseOrderExportController::class, 'excel'])->whereNumber('document')->name('orders.excel');
 
             Route::get('/stok', Transaksi\StockOverview::class)->name('stock');
             Route::get('/kartu-stok', Transaksi\StockCard::class)->name('stock-card');
@@ -71,5 +78,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/admin/users', Users::class)
             ->middleware('permission:user.manage')
             ->name('admin.users');
+
+        Route::get('/admin/claude', ClaudeAccess::class)
+            ->middleware('permission:mcp.manage')
+            ->name('admin.claude');
     });
 });

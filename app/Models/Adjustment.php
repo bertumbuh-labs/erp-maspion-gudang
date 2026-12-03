@@ -20,8 +20,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 
 /**
- * Opname dan koreksi (docs 04 bagian 8). Hanya super user dan administrator yang memposting.
- * `system_kg` dihitung ulang saat posting, bukan saat dokumen dibuat.
+ * Opname dan koreksi (docs 04 bagian 8). Hanya super user dan administrator yang memfinalkan.
+ * `system_kg` dihitung ulang saat finalisasi, bukan saat dokumen dibuat.
  */
 #[Table('trx_adjustments')]
 #[Unguarded]
@@ -57,7 +57,7 @@ class Adjustment extends Model implements MovesStock
 
     /**
      * Hitung ulang stok sistem dan selisih untuk setiap baris pada tanggal dokumen.
-     * Dipanggil oleh StockPoster di dalam transaksi posting, setelah kunci diambil.
+     * Dipanggil oleh StockPoster di dalam transaksi finalisasi, setelah kunci diambil.
      */
     public function prepareForPosting(StockBalance $balance): void
     {
@@ -155,7 +155,7 @@ class Adjustment extends Model implements MovesStock
             ->exists();
 
         if ($otherOpening) {
-            throw new StockException('Gudang ini sudah punya saldo awal yang diposting. Hanya satu saldo awal per gudang.');
+            throw new StockException('Gudang ini sudah punya saldo awal yang final. Hanya satu saldo awal per gudang.');
         }
 
         $openingDocNumbers = self::query()
@@ -169,7 +169,7 @@ class Adjustment extends Model implements MovesStock
             ->exists();
 
         if ($hasMovement) {
-            throw new StockException('Saldo awal hanya boleh diposting sebelum ada gerakan stok lain di gudang ini.');
+            throw new StockException('Saldo awal hanya boleh difinalkan sebelum ada gerakan stok lain di gudang ini.');
         }
     }
 }

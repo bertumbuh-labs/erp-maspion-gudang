@@ -8,20 +8,21 @@ use Illuminate\Database\Seeder;
 class ProductCategorySeeder extends Seeder
 {
     /**
-     * Kategori yang terbentuk dari data gudang (02c_kategori_produk_usulan.csv).
-     * "Tutup" bukan kategori melainkan komponen BOM.
+     * Kategori produk dari seed 3 Desember 2026 (02c_kategori_produk.csv).
+     * "Tutup" dan "Sarangan" bukan kategori melainkan komponen BOM.
+     *
+     * @var array<string, string> kode per nama kategori
      */
+    private const array CATEGORY_CODES = [
+        'Teko & ketel' => 'TEKO', 'Panci' => 'PANCI', 'Cetakan kue' => 'CETAKAN', 'Wajan' => 'WAJAN',
+        'Baskom' => 'BASKOM', 'Dandang' => 'DANDANG', 'Wakul' => 'WAKUL', 'Loyang' => 'LOYANG',
+        'Corong' => 'CORONG', 'Gayung' => 'GAYUNG', 'Saringan' => 'SARINGAN',
+        'Rantang' => 'RANTANG', 'Lainnya' => 'LAINNYA',
+    ];
+
     public function run(): void
     {
-        $categories = [
-            'TEKO' => 'Teko & ketel', 'PANCI' => 'Panci', 'CETAKAN' => 'Cetakan kue', 'WAJAN' => 'Wajan',
-            'WASKOM' => 'Waskom', 'DANDANG' => 'Dandang', 'WAKUL' => 'Wakul', 'LOYANG' => 'Loyang',
-            'CORONG' => 'Corong', 'GAYUNG' => 'Gayung', 'SARSANTAN' => 'Sar santan',
-            'RANTANG' => 'Rantang & veldfles', 'KUKUSAN' => 'Kukusan', 'KOMPONEN' => 'Komponen/plat',
-            'LAINNYA' => 'Lainnya',
-        ];
-
-        foreach ($categories as $code => $name) {
+        foreach (self::CATEGORY_CODES as $name => $code) {
             ProductCategory::firstOrCreate(['code' => $code], ['name' => $name]);
         }
     }

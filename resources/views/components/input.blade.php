@@ -4,6 +4,7 @@
     'type' => 'text',
     'error' => null,
     'hint' => null,
+    'required' => false,
 ])
 @php
     $id = $attributes->get('id', 'f-'.str_replace(['.', '_'], '-', $name));
@@ -12,7 +13,7 @@
 @endphp
 
 <div {{ $attributes->only('class') }} @if ($isPassword) x-data="{ shown: false }" @endif>
-    <label for="{{ $id }}" class="mb-1 block type-body font-semibold">{{ $label }}</label>
+    <label for="{{ $id }}" class="mb-1 block type-body font-semibold">{{ $label }}@if ($required) <x-required-mark />@endif</label>
 
     <div class="relative">
         @if ($isPassword)
@@ -23,6 +24,7 @@
                 type="password"
                 @if ($describedBy) aria-describedby="{{ $describedBy }}" @endif
                 @if ($error) aria-invalid="true" @endif
+                @if ($required) aria-required="true" @endif
                 {{ $attributes->except(['class', 'id'])->class('h-10 w-full rounded-control border bg-sheet px-3 pr-11 type-body text-graphite '.($error ? 'border-critical' : 'border-rule')) }}
             >
             <button
@@ -43,6 +45,7 @@
                 type="{{ $type }}"
                 @if ($describedBy) aria-describedby="{{ $describedBy }}" @endif
                 @if ($error) aria-invalid="true" @endif
+                @if ($required) aria-required="true" @endif
                 {{ $attributes->except(['class', 'id'])->class('h-10 w-full rounded-control border bg-sheet px-3 type-body text-graphite '.($error ? 'border-critical' : 'border-rule')) }}
             >
         @endif

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Nomor dokumen final: {JENIS}-{GUDANG}-{YYMM}-{urut 4 digit} (docs 04 bagian 2).
  * Urutan diambil dari trx_document_counters dengan kunci baris, jadi tidak ada nomor kembar.
- * Panggil hanya di dalam transaksi posting supaya tidak ada celah nomor.
+ * Panggil hanya di dalam transaksi finalisasi supaya tidak ada celah nomor.
  */
 class DocumentNumbers
 {

@@ -21,6 +21,13 @@ $matrix = [
     'user.manage' => ['user' => false, 'super_user' => false, 'administrator' => true],
     'audit.view' => ['user' => false, 'super_user' => false, 'administrator' => true],
     'settings.manage' => ['user' => false, 'super_user' => false, 'administrator' => true],
+    // user dan super_user diberi mcp.use per orang oleh administrator, bukan lewat role.
+    'mcp.use' => ['user' => false, 'super_user' => false, 'administrator' => true],
+    // query_sql lewat Claude: administrator dan super user, tetap setelah diberi mcp.use.
+    'mcp.sql' => ['user' => false, 'super_user' => true, 'administrator' => true],
+    // Draft dokumen lewat Claude (create_shipment_draft, create_purchase_order_draft): super user dan administrator, tetap setelah diberi mcp.use.
+    'mcp.write' => ['user' => false, 'super_user' => true, 'administrator' => true],
+    'mcp.manage' => ['user' => false, 'super_user' => false, 'administrator' => true],
 ];
 
 it('memberi hak akses sesuai matriks', function () use ($matrix) {

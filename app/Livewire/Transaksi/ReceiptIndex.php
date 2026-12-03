@@ -3,6 +3,7 @@
 namespace App\Livewire\Transaksi;
 
 use App\Models\Receipt;
+use App\Support\Fmt;
 use Illuminate\Database\Eloquent\Builder;
 
 class ReceiptIndex extends DocumentIndex
@@ -31,10 +32,10 @@ class ReceiptIndex extends DocumentIndex
     {
         return [
             ['label' => 'Gudang', 'value' => fn (Receipt $receipt) => $receipt->warehouse->code],
-            ['label' => 'Sumber', 'value' => fn (Receipt $receipt) => $receipt->source->label()],
+            ['label' => 'Sumber', 'sortKey' => 'source', 'value' => fn (Receipt $receipt) => $receipt->source->label()],
             ['label' => 'Supplier', 'value' => fn (Receipt $receipt) => $receipt->supplier?->code],
             ['label' => 'Kiriman', 'value' => fn (Receipt $receipt) => $receipt->shipment?->shipment_ref],
-            ['label' => 'Total (kg)', 'numeric' => true, 'value' => fn (Receipt $receipt) => number_format((float) $receipt->lines()->sum('received_kg'), 0, ',', '.')],
+            ['label' => Fmt::weightLabel('Total (kg)'), 'numeric' => true, 'value' => fn (Receipt $receipt) => Fmt::weightNumber((float) $receipt->lines()->sum('received_kg'))],
         ];
     }
 

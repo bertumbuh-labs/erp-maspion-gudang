@@ -65,7 +65,7 @@ class ReceiptForm extends DocumentForm
             ['name' => 'shipment_id', 'label' => 'Kiriman', 'type' => 'select', 'rules' => ['required', 'exists:trx_shipments,id'],
                 'visible' => fn (array $header) => ($header['source'] ?? '') === ReceiptSource::ImportShipment->value,
                 'options' => fn (self $form) => $form->shipmentOptions(),
-                'hint' => 'Kiriman posted yang punya isi untuk gudang ini.'],
+                'hint' => 'Kiriman final yang punya isi untuk gudang ini.'],
             ['name' => 'delivery_note_no', 'label' => 'No. surat jalan', 'type' => 'text', 'rules' => ['nullable', 'string', 'max:40']],
             ['name' => 'notes', 'label' => 'Catatan', 'type' => 'textarea', 'rules' => ['nullable', 'string', 'max:1000']],
         ];
@@ -108,7 +108,7 @@ class ReceiptForm extends DocumentForm
                 $notes[] = 'Packing list: '.$this->kg($packing);
 
                 if (filled($line['received_kg'] ?? null) && $packing > 0) {
-                    $variance = ((float) $line['received_kg'] - $packing) / $packing * 100;
+                    $variance = ($this->kgFromInput($line['received_kg']) - $packing) / $packing * 100;
                     $tolerance = Setting::number('receipt_variance_pct', 1);
                     $notes[] = sprintf('Selisih %s%%%s', number_format($variance, 2, ',', '.'), abs($variance) > $tolerance ? ', melebihi toleransi '.number_format($tolerance, 2, ',', '.').'%' : '');
                 }
@@ -211,7 +211,7 @@ class ReceiptForm extends DocumentForm
             ->where('shipment_id', (int) $this->header['shipment_id'])
             ->when(filled($this->header['warehouse_id'] ?? null), fn ($query) => $query->where('warehouse_id', (int) $this->header['warehouse_id']))
             ->orderBy('id')->get()
-            ->mapWithKeys(fn (ShipmentLine $line) => [$line->id => $line->material->display_name.' · '.number_format((float) $line->packing_list_kg, 0, ',', '.').' kg'])
+            ->mapWithKeys(fn (ShipmentLine $line) => [$line->id => $line->material->display_name.' · '.$this->unit()->formatWithSymbol((float) $line->packing_list_kg)])
             ->all();
     }
 
@@ -232,7 +232,7 @@ class ReceiptForm extends DocumentForm
             ->where('supplier_id', (int) $this->header['supplier_id'])
             ->where(fn ($query) => $query->where('open_kg', '>', 0)->orWhereIn('po_line_id', $selected))
             ->orderBy('contract_no')->orderBy('line_no')->limit(300)->get()
-            ->mapWithKeys(fn (object $row) => [$row->po_line_id => $row->contract_no.' #'.$row->line_no.' · '.$row->material_name.' · sisa '.number_format((float) $row->open_kg, 0, ',', '.').' kg'])
+            ->mapWithKeys(fn (object $row) => [$row->po_line_id => $row->contract_no.' #'.$row->line_no.' · '.$row->material_name.' · sisa '.$this->unit()->formatWithSymbol((float) $row->open_kg)])
             ->all();
     }
 

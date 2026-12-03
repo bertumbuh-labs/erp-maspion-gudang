@@ -67,7 +67,7 @@
                     @forelse ($components as $component)
                         <tr wire:key="component-{{ $component->id }}">
                             <td class="font-semibold"><a href="{{ route('master.products.show', $component->product) }}" class="text-anodize underline">{{ $component->product->name }}</a></td>
-                            <td>{{ $component->product->division->code }}</td>
+                            <td>{{ $component->division->code }}</td>
                             <td>{{ $component->component->label() }}</td>
                             <td class="num text-right">{{ \App\Support\Fmt::number((float) $component->pieces_per_unit, 2) }}</td>
                         </tr>
@@ -103,18 +103,14 @@
                     <tr wire:key="param-{{ $param->id }}">
                         <td class="font-semibold">{{ $param->warehouse->code }}</td>
                         <td>{{ $param->movement_class->label() }}</td>
-                        <td class="num text-right">{{ \App\Support\Fmt::kg((float) $param->buffer_kg) }}</td>
-                        <td class="num text-right">{{ $param->order_multiple_kg !== null ? \App\Support\Fmt::kg((float) $param->order_multiple_kg) : '—' }}</td>
+                        <td class="num text-right">{{ \App\Support\Fmt::weight((float) $param->buffer_kg) }}</td>
+                        <td class="num text-right">{{ $param->order_multiple_kg !== null ? \App\Support\Fmt::weight((float) $param->order_multiple_kg) : '—' }}</td>
                         <td>{{ $param->preferredSupplier?->code ?? '—' }}</td>
                         <td>
                             @can('master.update')
-                                <div class="flex justify-end gap-2">
-                                    <x-button wire:click="edit({{ $param->id }})" class="h-8 px-3">
-                                        <x-icon name="pencil" /> Edit <span class="sr-only">{{ $param->warehouse->code }}</span>
-                                    </x-button>
-                                    <x-button wire:click="remove({{ $param->id }})" confirm="Hapus parameter stok gudang {{ $param->warehouse->code }}?" confirm-title="Hapus parameter stok" confirm-label="Hapus" confirm-danger class="h-8 px-3">
-                                        <x-icon name="trash-2" /> Hapus <span class="sr-only">{{ $param->warehouse->code }}</span>
-                                    </x-button>
+                                <div class="flex flex-nowrap items-center justify-end gap-2">
+                                    <x-icon-button icon="pencil" label="Edit {{ $param->warehouse->code }}" wire:click="edit({{ $param->id }})" />
+                                    <x-icon-button icon="trash-2" label="Hapus {{ $param->warehouse->code }}" wire:click="remove({{ $param->id }})" confirm="Hapus parameter stok gudang {{ $param->warehouse->code }}?" confirm-title="Hapus parameter stok" confirm-label="Hapus" confirm-danger />
                                 </div>
                             @endcan
                         </td>
@@ -128,19 +124,21 @@
 
     <x-dialog :show="$showForm" :title="$editingId ? 'Edit parameter stok' : 'Tambah parameter stok'">
         <form wire:submit="save" class="flex flex-col gap-4" novalidate>
-            <x-select label="Gudang" name="warehouse_id" wire:model="warehouse_id" :error="$errors->first('warehouse_id')">
+            <x-required-note />
+
+            <x-select label="Gudang" name="warehouse_id" required wire:model="warehouse_id" :error="$errors->first('warehouse_id')">
                 <option value="">Pilih…</option>
                 @foreach ($warehouses as $warehouse)
                     <option value="{{ $warehouse->id }}">{{ $warehouse->code }} · {{ $warehouse->name }}</option>
                 @endforeach
             </x-select>
-            <x-select label="Kelas pemakaian" name="movement_class" wire:model="movement_class" :error="$errors->first('movement_class')">
+            <x-select label="Kelas pemakaian" name="movement_class" required wire:model="movement_class" :error="$errors->first('movement_class')">
                 @foreach ($classes as $class)
                     <option value="{{ $class->value }}">{{ $class->label() }}</option>
                 @endforeach
             </x-select>
-            <x-input label="Buffer (kg)" name="buffer_kg" type="number" step="0.01" wire:model="buffer_kg" :error="$errors->first('buffer_kg')" />
-            <x-input label="Kelipatan order (kg)" name="order_multiple_kg" type="number" step="0.01" wire:model="order_multiple_kg" hint="Kosong bila tidak ada kelipatan." :error="$errors->first('order_multiple_kg')" />
+            <x-input :label="\App\Support\Fmt::weightLabel('Buffer (kg)')" name="buffer_kg" required type="number" step="any" wire:model="buffer_kg" :error="$errors->first('buffer_kg')" />
+            <x-input :label="\App\Support\Fmt::weightLabel('Kelipatan order (kg)')" name="order_multiple_kg" type="number" step="any" wire:model="order_multiple_kg" hint="Kosong bila tidak ada kelipatan." :error="$errors->first('order_multiple_kg')" />
             <x-select label="Supplier utama" name="preferred_supplier_id" wire:model="preferred_supplier_id" :error="$errors->first('preferred_supplier_id')">
                 <option value="">Tidak ada</option>
                 @foreach ($suppliers as $supplier)

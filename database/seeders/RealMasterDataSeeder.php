@@ -5,14 +5,9 @@ namespace Database\Seeders;
 use App\Enums\CastType;
 use App\Enums\MaterialForm;
 use App\Enums\MovementClass;
-use App\Enums\ProductComponentType;
 use App\Models\Alloy;
-use App\Models\Division;
 use App\Models\Material;
 use App\Models\MaterialStockParam;
-use App\Models\Product;
-use App\Models\ProductCategory;
-use App\Models\ProductComponent;
 use App\Models\Supplier;
 use App\Models\Temper;
 use App\Models\Warehouse;
@@ -20,18 +15,19 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Bahan, parameter stok, produk, dan BOM dari data seed gudang (2 Desember 2026),
- * file CSV di database/seeders/data. Aman dijalankan ulang: data yang sudah ada dilewati.
+ * Bahan dan parameter stok dari data seed gudang (2 Desember 2026), file CSV di database/seeders/data.
+ * Produk, alias, dan BOM diimpor oleh ProductBomSeeder. Aman dijalankan ulang: data yang sudah ada dilewati.
  *
  * Keputusan impor (pemilik, 2 Desember 2026):
  * - Jenis cor hanya atribut: kosong bila tidak tercatat atau tercatat CC dan DC sekaligus.
  * - Bahan tanpa temper dianggap H0 dan diberi catatan.
  * - Bahan bertemper tidak dikenal, oval, dan berat timbangan yang menyimpang jauh
  *   diimpor nonaktif sampai dicek gudang.
- * - Produk dan BOM masuk apa adanya (kategori dan komponen masih tebakan, 1 lembar per unit).
  */
 class RealMasterDataSeeder extends Seeder
 {
+    use ReadsSeedCsv;
+
     /** Selisih berat timbangan dari rumus yang dianggap mencurigakan. */
     private const string WEIGHT_FLAG = 'berat manual beda';
 
@@ -40,45 +36,6 @@ class RealMasterDataSeeder extends Seeder
         '?WARNA' => 'WARNA',
         '?1/5 H' => '1_5H',
         '?FAB' => 'FAB',
-    ];
-
-    /** @var array<string, string> */
-    private const array DIVISION_CODES = [
-        'AA LOCAL' => 'AA-LOCAL',
-        'AA YAPAN' => 'AA-YAPAN',
-        'AIII' => 'AIII',
-        'A3-MIKADO' => 'A3-MIKADO',
-        'BLG' => 'BLG',
-    ];
-
-    /** @var array<string, string> */
-    private const array PRODUCT_CODE_PREFIX = [
-        'AA-LOCAL' => 'AAL',
-        'AA-YAPAN' => 'AAY',
-        'AIII' => 'A3',
-        'A3-MIKADO' => 'MKD',
-        'BLG' => 'BLG',
-    ];
-
-    /** @var array<string, string> */
-    private const array CATEGORY_CODES = [
-        'Teko & ketel' => 'TEKO', 'Panci' => 'PANCI', 'Cetakan kue' => 'CETAKAN', 'Wajan' => 'WAJAN',
-        'Waskom' => 'WASKOM', 'Dandang' => 'DANDANG', 'Wakul' => 'WAKUL', 'Loyang' => 'LOYANG',
-        'Corong' => 'CORONG', 'Gayung' => 'GAYUNG', 'Sar santan' => 'SARSANTAN',
-        'Rantang & veldfles' => 'RANTANG', 'Kukusan' => 'KUKUSAN', 'Komponen/plat' => 'KOMPONEN',
-        'Lainnya' => 'LAINNYA',
-    ];
-
-    /** @var array<string, ProductComponentType> */
-    private const array COMPONENTS = [
-        'body' => ProductComponentType::Body,
-        'tutup' => ProductComponentType::Lid,
-        'cover' => ProductComponentType::Lid,
-        'sarangan' => ProductComponentType::Strainer,
-        'pantat' => ProductComponentType::Base,
-        'pegangan' => ProductComponentType::Handle,
-        'kup' => ProductComponentType::Other,
-        'mulut' => ProductComponentType::Other,
     ];
 
     public function run(): void
@@ -90,15 +47,14 @@ class RealMasterDataSeeder extends Seeder
             DivisionSeeder::class,
             SupplierSeeder::class,
             MachineSeeder::class,
-            ProductCategorySeeder::class,
         ]);
 
         DB::transaction(function (): void {
             $materialIds = $this->importMaterials();
             $this->importStockParams($materialIds);
-            $productIds = $this->importProducts();
-            $this->importComponents($materialIds, $productIds);
         });
+
+        $this->call(ProductBomSeeder::class);
     }
 
     /**
@@ -114,7 +70,7 @@ class RealMasterDataSeeder extends Seeder
             $notes = [];
             $active = true;
 
-            [$temperCode, $temperNote] = $this->resolveTemper($row['temper']);
+            [$temperCode, $temperNote] = self::resolveTemper($row['temper']);
 
             if ($temperNote !== null) {
                 $notes[] = $temperNote['note'];
@@ -123,12 +79,7 @@ class RealMasterDataSeeder extends Seeder
 
             $tempers[$temperCode] ??= $this->createUnknownTemper($temperCode, $row['temper'])->id;
 
-            $form = match ($row['form']) {
-                'circle' => MaterialForm::Circle,
-                'sheet' => MaterialForm::Rectangle,
-                'coil' => MaterialForm::Coil,
-                'oval' => MaterialForm::Oval,
-            };
+            $form = self::materialForm($row['form']);
 
             if ($form === MaterialForm::Oval) {
                 $notes[] = 'Bentuk oval: berat dihitung dengan luas elips (π/4 × P × L × t × density). Nonaktif sampai cara hitung dikonfirmasi gudang.';
@@ -221,10 +172,20 @@ class RealMasterDataSeeder extends Seeder
         }
     }
 
+    public static function materialForm(string $written): MaterialForm
+    {
+        return match ($written) {
+            'circle' => MaterialForm::Circle,
+            'sheet' => MaterialForm::Rectangle,
+            'coil' => MaterialForm::Coil,
+            'oval' => MaterialForm::Oval,
+        };
+    }
+
     /**
      * @return array{0: string, 1: array{note: string, inactive: bool}|null}
      */
-    private function resolveTemper(string $written): array
+    public static function resolveTemper(string $written): array
     {
         if ($written === '') {
             return ['H0', ['note' => 'Temper tidak tercatat di sumber, diasumsikan H0 (perlu dicek).', 'inactive' => false]];
@@ -283,98 +244,5 @@ class RealMasterDataSeeder extends Seeder
             $param->buffer_kg = max((float) $param->buffer_kg, (float) $row['buffer_kg_usulan']);
             $param->save();
         }
-    }
-
-    /**
-     * @return array<string, int> id produk per "kode divisi|nama produk"
-     */
-    private function importProducts(): array
-    {
-        $divisions = Division::pluck('id', 'code');
-        $categories = ProductCategory::pluck('id', 'code');
-        $nextNumber = [];
-        $ids = [];
-
-        foreach ($this->readCsv('02b_produk_usulan.csv') as $row) {
-            $divisionCode = self::DIVISION_CODES[$row['divisi']];
-            $divisionId = $divisions[$divisionCode];
-
-            $existing = Product::where('division_id', $divisionId)->where('name', $row['produk_dasar'])->first();
-
-            if ($existing !== null) {
-                $ids[$divisionCode.'|'.$row['produk_dasar']] = $existing->id;
-
-                continue;
-            }
-
-            $prefix = self::PRODUCT_CODE_PREFIX[$divisionCode];
-            $nextNumber[$prefix] ??= Product::withTrashed()->where('code', 'like', "{$prefix}-%")->count();
-            $code = sprintf('%s-%04d', $prefix, ++$nextNumber[$prefix]);
-
-            $product = Product::create([
-                'code' => $code,
-                'name' => $row['produk_dasar'],
-                'category_id' => $categories[self::CATEGORY_CODES[$row['kategori_tebakan']]],
-                'division_id' => $divisionId,
-                'notes' => $row['ada_slash_varian'] === 'True'
-                    ? 'Nama memuat garis miring (beberapa varian): perlu dipecah per varian bersama gudang.'
-                    : null,
-            ]);
-
-            $ids[$divisionCode.'|'.$row['produk_dasar']] = $product->id;
-        }
-
-        return $ids;
-    }
-
-    /**
-     * @param  array<string, int>  $materialIds
-     * @param  array<string, int>  $productIds
-     */
-    private function importComponents(array $materialIds, array $productIds): void
-    {
-        foreach ($this->readCsv('02_produk_bom_mentah.csv') as $row) {
-            $productId = $productIds[self::DIVISION_CODES[$row['divisi']].'|'.$row['produk_dasar']];
-            $component = self::COMPONENTS[$row['komponen_tebakan']];
-
-            $notes = "Sumber: {$row['sumber']}. Jumlah lembar per unit diasumsikan 1.";
-
-            if ($component === ProductComponentType::Other) {
-                $notes .= " Komponen asli: {$row['komponen_tebakan']}.";
-            }
-
-            ProductComponent::firstOrCreate([
-                'product_id' => $productId,
-                'component' => $component,
-                'material_id' => $materialIds[$row['material_key']],
-            ], [
-                'pieces_per_unit' => (float) $row['lembar_per_unit'],
-                'notes' => $notes,
-            ]);
-        }
-    }
-
-    /**
-     * @return \Generator<int, array<string, string>>
-     */
-    private function readCsv(string $file): \Generator
-    {
-        $handle = fopen(database_path('seeders/data/'.$file), 'r');
-        $header = fgetcsv($handle, escape: '');
-
-        while (($line = fgetcsv($handle, escape: '')) !== false) {
-            if ($line === [null]) {
-                continue;
-            }
-
-            yield array_combine($header, $line);
-        }
-
-        fclose($handle);
-    }
-
-    private function nullable(string $value): string|float|null
-    {
-        return $value === '' ? null : $value;
     }
 }

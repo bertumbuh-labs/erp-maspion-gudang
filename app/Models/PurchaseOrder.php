@@ -31,6 +31,7 @@ class PurchaseOrder extends Model
             'doc_date' => 'date',
             'etd_date' => 'date',
             'status' => DocumentStatus::class,
+            'mcp_draft' => 'boolean',
             'posted_at' => 'datetime',
             'voided_at' => 'datetime',
         ];

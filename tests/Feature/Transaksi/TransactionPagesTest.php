@@ -55,7 +55,7 @@ it('menampilkan semua halaman transaksi untuk user login dan menolak tamu', func
     get($path)->assertOk();
 })->with([
     '/stok', '/kartu-stok', '/order', '/order/baru', '/kiriman', '/kiriman/baru', '/penerimaan', '/penerimaan/baru',
-    '/pemakaian', '/pemakaian/baru', '/transfer', '/transfer/baru', '/opname', '/opname/baru', '/notifikasi',
+    '/pemakaian', '/pemakaian/baru', '/transfer', '/transfer/baru', '/konversi', '/konversi/baru', '/opname', '/opname/baru', '/notifikasi',
 ]);
 
 it('hanya super user yang membuka halaman kunci periode', function () {
@@ -66,7 +66,7 @@ it('hanya super user yang membuka halaman kunci periode', function () {
     get('/periode')->assertOk();
 });
 
-it('menyimpan draft pemakaian, lalu memposting dan mengurangi stok', function () {
+it('menyimpan draft pemakaian, lalu memfinalkan dan mengurangi stok', function () {
     stockIn($this->aa, $this->material, 1000);
     actingAs($this->user);
 
@@ -93,7 +93,7 @@ it('menyimpan draft pemakaian, lalu memposting dan mengurangi stok', function ()
         ->and(stockOf($this->aa, $this->material))->toBe(600.0);
 });
 
-it('menyimpan draft lalu menolak posting pemakaian yang membuat stok minus', function () {
+it('menyimpan draft lalu menolak finalisasi pemakaian yang membuat stok minus', function () {
     stockIn($this->aa, $this->material, 100);
     actingAs($this->user);
 
@@ -240,7 +240,7 @@ it('membatasi user gudang pada gudangnya sendiri tetapi tetap boleh melihat guda
         ->assertSet('header.warehouse_id', (string) $this->blg->id);
 });
 
-it('membuat PO lewat form, menolak kontrak ganda, dan memposting tanpa gudang', function () {
+it('membuat PO lewat form, menolak kontrak ganda, dan memfinalkan tanpa gudang', function () {
     actingAs($this->user);
 
     $fill = fn () => Livewire::test(PurchaseOrderForm::class)
@@ -357,7 +357,7 @@ it('membuat transfer antar gudang oleh user gudang asal', function () {
         ->and(stockOf($this->blg, $this->material))->toBe(300.0);
 });
 
-it('mengizinkan user membuat draft opname tetapi hanya super user yang memposting', function () {
+it('mengizinkan user membuat draft opname tetapi hanya super user yang memfinalkan', function () {
     stockIn($this->aa, $this->material, 1000);
 
     $fill = fn () => Livewire::test(AdjustmentForm::class)
@@ -415,7 +415,7 @@ it('menampilkan kartu stok dengan saldo berjalan dan menandai jurnal pembalik', 
         ->assertSee('(pembalik)');
 });
 
-it('menolak posting dan simpan dokumen stok ke periode yang sudah terkunci', function () {
+it('menolak finalisasi dan simpan dokumen stok ke periode yang sudah terkunci', function () {
     $draft = draftReceipt($this->aa, $this->material, 100, now()->startOfMonth()->subMonth()->toDateString());
     PeriodClosing::create(['warehouse_id' => $this->aa->id, 'period' => $draft->doc_date->format('Y-m'), 'closed_at' => now()]);
     actingAs($this->user);

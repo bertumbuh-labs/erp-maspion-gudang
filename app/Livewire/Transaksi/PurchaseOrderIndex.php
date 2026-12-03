@@ -3,6 +3,7 @@
 namespace App\Livewire\Transaksi;
 
 use App\Models\PurchaseOrder;
+use App\Support\Fmt;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -37,11 +38,11 @@ class PurchaseOrderIndex extends DocumentIndex
     {
         return [
             ['label' => 'Supplier', 'value' => fn (PurchaseOrder $order) => $order->supplier->code],
-            ['label' => 'Kontrak', 'value' => fn (PurchaseOrder $order) => $order->contract_no],
-            ['label' => 'ETD', 'value' => fn (PurchaseOrder $order) => $order->etd_date?->format('d-m-Y')],
-            ['label' => 'Dipesan (kg)', 'numeric' => true, 'value' => fn (PurchaseOrder $order) => number_format((float) $order->lines()->sum('ordered_kg'), 0, ',', '.')],
-            ['label' => 'Sisa (kg)', 'numeric' => true, 'value' => fn (PurchaseOrder $order) => $order->isPosted()
-                ? number_format(max((float) DB::table('vw_open_orders')->where('po_id', $order->id)->where('open_kg', '>', 0)->sum('open_kg'), 0), 0, ',', '.')
+            ['label' => 'Kontrak', 'sortKey' => 'contract_no', 'value' => fn (PurchaseOrder $order) => $order->contract_no],
+            ['label' => 'ETD', 'sortKey' => 'etd_date', 'value' => fn (PurchaseOrder $order) => $order->etd_date?->format('d-m-Y')],
+            ['label' => Fmt::weightLabel('Dipesan (kg)'), 'numeric' => true, 'value' => fn (PurchaseOrder $order) => Fmt::weightNumber((float) $order->lines()->sum('ordered_kg'))],
+            ['label' => Fmt::weightLabel('Sisa (kg)'), 'numeric' => true, 'value' => fn (PurchaseOrder $order) => $order->isPosted()
+                ? Fmt::weightNumber(max((float) DB::table('vw_open_orders')->where('po_id', $order->id)->where('open_kg', '>', 0)->sum('open_kg'), 0))
                 : null],
         ];
     }

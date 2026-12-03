@@ -13,6 +13,8 @@ enum DocumentType: string
     case Issue = 'IS';
     case Transfer = 'TRF';
     case Adjustment = 'ADJ';
+    case Conversion = 'CNV';
+    case ProductionReturn = 'RET';
 
     public function label(): string
     {
@@ -23,6 +25,8 @@ enum DocumentType: string
             self::Issue => 'Pemakaian',
             self::Transfer => 'Transfer',
             self::Adjustment => 'Opname & koreksi',
+            self::Conversion => 'Konversi bahan',
+            self::ProductionReturn => 'Retur produksi',
         };
     }
 

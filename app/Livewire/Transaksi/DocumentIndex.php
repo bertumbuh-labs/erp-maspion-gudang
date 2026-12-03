@@ -3,6 +3,7 @@
 namespace App\Livewire\Transaksi;
 
 use App\Enums\DocumentStatus;
+use App\Livewire\Concerns\HandlesWeightUnit;
 use App\Models\Warehouse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -17,6 +18,7 @@ use Livewire\WithPagination;
 #[Layout('layouts.app')]
 abstract class DocumentIndex extends Component
 {
+    use HandlesWeightUnit;
     use WithPagination;
 
     #[Url(as: 'cari')]
@@ -31,6 +33,13 @@ abstract class DocumentIndex extends Component
     #[Url(as: 'gudang')]
     public string $warehouse = '';
 
+    /** Kolom pengurut; bawaannya waktu input dokumen, terbaru di atas. */
+    #[Url(as: 'urut')]
+    public string $sortBy = 'created_at';
+
+    #[Url(as: 'arah')]
+    public string $sortDir = 'desc';
+
     /** @return class-string<Model> */
     abstract protected function modelClass(): string;
 
@@ -40,7 +49,9 @@ abstract class DocumentIndex extends Component
     abstract protected function routePrefix(): string;
 
     /**
-     * @return list<array{label: string, value: \Closure(Model): mixed, numeric?: bool}>
+     * `sortKey` (opsional) adalah kolom tabel dokumen yang boleh dipakai untuk mengurutkan lewat header kolom.
+     *
+     * @return list<array{label: string, value: \Closure(Model): mixed, numeric?: bool, sortKey?: string}>
      */
     abstract protected function columns(): array;
 
@@ -74,6 +85,42 @@ abstract class DocumentIndex extends Component
         $this->resetPage();
     }
 
+    /**
+     * Kolom yang boleh dipakai mengurutkan: kolom dasar dokumen ditambah `sortKey` dari tiap kolom.
+     *
+     * @return list<string>
+     */
+    protected function sortableColumns(): array
+    {
+        $own = array_values(array_filter(array_column($this->columns(), 'sortKey')));
+
+        return ['doc_no', 'doc_date', 'created_at', 'status', ...$own];
+    }
+
+    /**
+     * Klik header: kolom baru diurutkan naik (angka, tanggal, dan waktu turun), klik lagi membalik arah.
+     */
+    public function sort(string $column): void
+    {
+        if (! in_array($column, $this->sortableColumns(), true)) {
+            return;
+        }
+
+        if ($this->sortBy === $column) {
+            $this->sortDir = $this->sortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+            $this->sortBy = $column;
+            $this->sortDir = in_array($column, ['doc_no', 'status'], true) || $this->isTextColumn($column) ? 'asc' : 'desc';
+        }
+
+        $this->resetPage();
+    }
+
+    private function isTextColumn(string $column): bool
+    {
+        return in_array($column, ['contract_no', 'shipment_ref', 'container_no', 'source', 'type'], true);
+    }
+
     public function render()
     {
         abort_unless(auth()->user()?->can('trx.view'), 403);
@@ -86,6 +133,8 @@ abstract class DocumentIndex extends Component
             'documents' => $documents,
             'prefix' => $this->routePrefix(),
             'statuses' => DocumentStatus::cases(),
+            'sortBy' => $this->activeSortBy(),
+            'sortDir' => $this->activeSortDir(),
             'warehouses' => $this->warehouseColumn() ? Warehouse::query()->active()->orderBy('code')->get(['id', 'code']) : collect(),
         ])->title($this->pageTitle());
     }
@@ -106,7 +155,18 @@ abstract class DocumentIndex extends Component
             })
             ->when($this->warehouseColumn() && ctype_digit($this->warehouse), fn (Builder $query) => $query->where($this->warehouseColumn(), (int) $this->warehouse))
             ->when(trim($this->search) !== '', fn (Builder $query) => $this->applySearch($query, '%'.trim($this->search).'%'))
-            ->orderByDesc('doc_date')
-            ->orderByDesc('id');
+            ->orderBy($this->activeSortBy(), $this->activeSortDir())
+            ->orderBy('id', $this->activeSortDir());
+    }
+
+    /** Nilai dari URL bisa diubah pengguna, jadi hanya kolom yang diizinkan yang dipakai. */
+    private function activeSortBy(): string
+    {
+        return in_array($this->sortBy, $this->sortableColumns(), true) ? $this->sortBy : 'created_at';
+    }
+
+    private function activeSortDir(): string
+    {
+        return $this->sortDir === 'asc' ? 'asc' : 'desc';
     }
 }

@@ -24,21 +24,23 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
- * Data transaksi go-live dari file Drive (2 Desember 2026), CSV di database/seeders/data/transaksi.
+ * Data transaksi go-live percobaan (revisi 2, 3 Desember 2026), CSV di database/seeders/data/transaksi.
  * Jalankan setelah RealMasterDataSeeder dan AdministratorSeeder. Aman dijalankan ulang:
  * kontrak, kiriman, dan saldo awal yang sudah ada dilewati.
  *
- * Aturan go-live (docs 04 bagian 14):
+ * Aturan go-live (docs 04 bagian 14), tanggal go-live percobaan 30 November 2026:
  * - Order masuk lewat PO dengan `received_before_golive_kg`, bukan dokumen penerimaan.
- * - Kiriman yang sudah diterima dicatat tanpa tanggal ETA/tiba, jadi tidak dihitung sebagai barang di jalan.
- * - Stok awal = dokumen `opening` per gudang, diposting lewat StockPoster (buku stok tetap hanya-tambah).
+ * - Sisa kecil karena toleransi muat (MINUS 0 di supplier) ditutup lewat `closed_short_kg`, lengkap dengan alasannya.
+ * - Kiriman berstatus `received` dicatat tanpa ETD/ETA/tanggal tiba, jadi tidak dihitung sebagai barang di jalan.
+ *   Tanggal SPPB atau tanggal tiba dari sumber dipakai sebagai tanggal dokumen dan ditulis di catatan.
+ * - Kiriman berstatus `in_transit` membawa B/L, kontainer, dokumen pabean, tanggal B/L (ETD), dan ETA bila ada.
+ *   Barangnya belum ada di stok awal dan baru diterima lewat aplikasi saat tiba.
+ * - Stok awal = satu dokumen `opening` per gudang (04c, sudah digabung per bahan dan status stok),
+ *   diposting lewat StockPoster (buku stok tetap hanya-tambah).
  *
  * Keputusan impor:
- * - Baris PO tanpa ukuran (4 kontrak Ningbo Jinyi dan 4 plat tebal 20 mm) dilewati dan dicatat di log
- *   keluaran: `material_id` wajib, dan ukurannya belum diketahui.
- * - Nomor baris yang kembar di satu kontrak (CM46240809) diberi nomor baru berurutan.
- * - Baris stok awal minus atau nol dilewati. Baris kode akhiran Z masuk sebagai stok good sampai
- *   gudang mengonfirmasi bahwa itu afkir.
+ * - Bahan yang belum ada di master dibuat dari key-nya. Key `...|NINGBO-BELUM-DIRINCI` (kontrak Ningbo Jinyi
+ *   yang ukurannya belum diketahui) dibuat sebagai bahan placeholder nonaktif sampai PI Ningbo dirinci.
  * - Riwayat pemakaian bulanan (05_riwayat...) belum diimpor: `trx_usage_history` mensyaratkan bahan per baris,
  *   sedangkan data sumber hanya total per gudang dan divisi.
  */
@@ -65,6 +67,8 @@ class RealTransactionDataSeeder extends Seeder
 
     /** @var list<string> */
     private array $skipped = [];
+
+    private const string GO_LIVE_DATE = '2026-11-30';
 
     private User $administrator;
 
@@ -139,6 +143,7 @@ class RealTransactionDataSeeder extends Seeder
                 'order_seq' => $this->nullable($header['order_seq']),
                 'doc_date' => $header['order_date'],
                 'currency' => $this->currency($header['currency'], (string) $suppliersCurrency[$header['supplier']]),
+                'payment_terms' => $this->nullable($header['payment_terms']),
                 'notes' => $this->purchaseOrderNotes($header, $lines),
             ]);
 
@@ -155,6 +160,8 @@ class RealTransactionDataSeeder extends Seeder
                     continue;
                 }
 
+                $this->assertLineBalances($row);
+
                 $lineNo = (int) $row['line_no'];
                 $newNo = isset($usedNumbers[$lineNo]) ? max(array_keys($usedNumbers)) + 1 : $lineNo;
                 $usedNumbers[$newNo] = true;
@@ -167,6 +174,7 @@ class RealTransactionDataSeeder extends Seeder
                     'ordered_kg' => $row['ordered_kg'],
                     'unit_price_per_ton' => $this->nullable($row['unit_price_per_ton']),
                     'received_before_golive_kg' => round((float) $row['received_before_golive_kg'], 3),
+                    ...$this->closedShort($row),
                 ]);
 
                 $lineIds[$contractKey.'|'.$lineNo] ??= $line->id;
@@ -182,6 +190,42 @@ class RealTransactionDataSeeder extends Seeder
         }
 
         return $lineIds;
+    }
+
+    /**
+     * Sisa kecil karena toleransi muat ditutup dengan alasan dari sumber.
+     *
+     * @param  array<string, string>  $row
+     * @return array<string, mixed>
+     */
+    private function closedShort(array $row): array
+    {
+        $kg = round((float) $row['closed_short_kg'], 3);
+
+        if ($kg <= 0) {
+            return [];
+        }
+
+        return [
+            'closed_short_kg' => $kg,
+            'closed_short_reason' => $this->nullable($row['closed_short_reason']) ?? 'Toleransi muat.',
+            'closed_short_at' => now(),
+            'closed_short_by' => $this->administrator->id,
+        ];
+    }
+
+    /**
+     * Sisa order = dipesan - diterima sebelum go-live - ditutup, tidak pernah minus (kelebihan terima tidak dihitung). Bagian yang sedang di jalan masih termasuk sisa order.
+     *
+     * @param  array<string, string>  $row
+     */
+    private function assertLineBalances(array $row): void
+    {
+        $open = max(0, (float) $row['ordered_kg'] - (float) $row['received_before_golive_kg'] - (float) $row['closed_short_kg']);
+
+        if (abs($open - (float) $row['open_kg']) > 0.5) {
+            $this->skipped[] = "Baris {$row['contract_no']} #{$row['line_no']}: sisa di file {$row['open_kg']} kg, hitungan ".round($open, 3).' kg. Dipakai hitungan dari dipesan, diterima, dan ditutup.';
+        }
     }
 
     /**
@@ -216,7 +260,7 @@ class RealTransactionDataSeeder extends Seeder
 
         $linesByShipment = [];
 
-        foreach ($this->readCsv('03_shipment_lines_diterima.csv') as $row) {
+        foreach ($this->readCsv('03_shipment_lines.csv') as $row) {
             $linesByShipment[$row['shipment_ref']][] = $row;
         }
 
@@ -238,11 +282,18 @@ class RealTransactionDataSeeder extends Seeder
                 continue;
             }
 
+            $inTransit = $header['shipment_status'] === 'in_transit';
+
             $shipment = Shipment::create([
                 'supplier_id' => $supplierId,
                 'shipment_ref' => $header['shipment_ref'],
-                'doc_date' => today()->toDateString(),
-                'notes' => 'Diterima sebelum go-live: barangnya sudah ada di stok awal, jadi tidak dibuat penerimaan. Tanggal dokumen adalah tanggal impor.',
+                'doc_date' => $this->shipmentDate($header),
+                'container_no' => $this->firstContainer($header['containers']),
+                'bl_no' => $this->nullable($header['bl_no']),
+                'customs_aju_no' => $this->nullable($header['customs_doc']),
+                'etd_date' => $inTransit ? $this->nullable($header['bl_date']) : null,
+                'eta_date' => $inTransit ? $this->nullable($header['eta_date']) : null,
+                'notes' => $this->shipmentNotes($header),
             ]);
 
             foreach ($rows as $row) {
@@ -260,6 +311,56 @@ class RealTransactionDataSeeder extends Seeder
         }
     }
 
+    /**
+     * Kiriman yang sudah diterima memakai tanggal SPPB atau tanggal tiba dari sumber, selain itu tanggal go-live.
+     *
+     * @param  array<string, string>  $header
+     */
+    private function shipmentDate(array $header): string
+    {
+        return $this->nullable($header['arrival_date'])
+            ?? $this->nullable($header['customs_release_date'])
+            ?? $this->nullable($header['invoice_date'])
+            ?? self::GO_LIVE_DATE;
+    }
+
+    private function firstContainer(string $containers): ?string
+    {
+        $first = trim(explode(',', $containers)[0]);
+
+        return $first === '' ? null : $first;
+    }
+
+    /**
+     * @param  array<string, string>  $header
+     */
+    private function shipmentNotes(array $header): string
+    {
+        if ($header['shipment_status'] === 'in_transit') {
+            $notes = ['Belum tiba pada go-live percobaan, barangnya belum ada di stok awal. Terima lewat penerimaan saat tiba.'];
+        } else {
+            $notes = ['Diterima sebelum go-live: barangnya sudah ada di stok awal, jadi tidak dibuat penerimaan.'];
+        }
+
+        $notes[] = "Dasar tanggal: {$header['date_basis']}.";
+
+        foreach (['customs_release_date' => 'Tanggal SPPB', 'arrival_date' => 'Tanggal tiba', 'bl_date' => 'Tanggal B/L', 'invoice_date' => 'Tanggal invoice'] as $column => $label) {
+            if ($header[$column] !== '') {
+                $notes[] = "{$label}: {$header[$column]}.";
+            }
+        }
+
+        if (str_contains($header['containers'], ',')) {
+            $notes[] = "Kontainer: {$header['containers']} (kolom kontainer hanya memuat yang pertama).";
+        }
+
+        if ($header['shipper'] !== '') {
+            $notes[] = "Pengirim: {$header['shipper']}.";
+        }
+
+        return implode(' ', $notes);
+    }
+
     private function importOpeningStock(): void
     {
         $warehouses = Warehouse::pluck('id', 'code');
@@ -267,17 +368,19 @@ class RealTransactionDataSeeder extends Seeder
 
         $byWarehouse = [];
 
-        foreach ($this->readCsv('04_stok_awal_per_ukuran.csv') as $row) {
-            $byWarehouse[$row['gudang']]['date'] = $row['tanggal_stok'];
+        foreach ($this->readCsv('04c_stok_awal_untuk_impor.csv') as $row) {
+            $byWarehouse[$row['gudang']]['date'] = $row['document_date'];
+            $byWarehouse[$row['gudang']]['stock_date'] = $row['tanggal_stok'];
 
-            if ((float) $row['stok_kg'] <= 0) {
-                $this->skipped[] = "Stok awal {$row['gudang']} {$row['material_key']} dilewati: {$row['stok_kg']} kg ({$row['catatan']}).";
+            if ((float) $row['opening_kg'] <= 0) {
+                $this->skipped[] = "Stok awal {$row['gudang']} {$row['material_key']} dilewati: {$row['opening_kg']} kg.";
 
                 continue;
             }
 
             $materialId = $this->material($row['material_key'])->id;
-            $byWarehouse[$row['gudang']]['kg'][$materialId] = ($byWarehouse[$row['gudang']]['kg'][$materialId] ?? 0) + (float) $row['stok_kg'];
+            $slot = $materialId.'|'.$row['stock_status'];
+            $byWarehouse[$row['gudang']]['kg'][$slot] = ($byWarehouse[$row['gudang']]['kg'][$slot] ?? 0) + (float) $row['opening_kg'];
         }
 
         foreach ($byWarehouse as $code => $opening) {
@@ -291,13 +394,15 @@ class RealTransactionDataSeeder extends Seeder
                 'warehouse_id' => $warehouseId,
                 'doc_date' => $opening['date'],
                 'type' => AdjustmentType::Opening,
-                'notes' => 'Saldo awal go-live dari stok gudang per ukuran. Baris kode akhiran Z dicatat sebagai good sampai gudang mengonfirmasi afkir.',
+                'notes' => "Saldo awal go-live percobaan dari stok gudang per ukuran (stok per {$opening['stock_date']}). Kode gudang akhiran Z dicatat sebagai reject.",
             ]);
 
-            foreach ($opening['kg'] as $materialId => $kg) {
+            foreach ($opening['kg'] as $slot => $kg) {
+                [$materialId, $status] = explode('|', $slot);
+
                 $adjustment->lines()->create([
-                    'material_id' => $materialId,
-                    'stock_status' => 'good',
+                    'material_id' => (int) $materialId,
+                    'stock_status' => $status,
                     'counted_kg' => round($kg, 3),
                 ]);
             }
@@ -313,6 +418,10 @@ class RealTransactionDataSeeder extends Seeder
 
     private function resolveMaterial(string $key): Material
     {
+        if (str_ends_with($key, '|NINGBO-BELUM-DIRINCI')) {
+            return $this->placeholderMaterial($key);
+        }
+
         $spec = isset($this->masterRows[$key]) ? $this->specFromMasterRow($this->masterRows[$key]) : $this->specFromKey($key);
 
         $existing = Material::findDuplicate($spec);
@@ -324,6 +433,30 @@ class RealTransactionDataSeeder extends Seeder
         return Material::create([
             ...$spec,
             'notes' => 'Ditambahkan dari data transaksi go-live: ukuran tidak ada di data master awal. Perlu dicek gudang.',
+        ]);
+    }
+
+    /**
+     * Bahan penampung untuk kontrak yang ukurannya belum diketahui. Nonaktif supaya tidak muncul di pilihan BOM dan pemakaian.
+     */
+    private function placeholderMaterial(string $key): Material
+    {
+        [, $alloy, $temper] = explode('|', $key);
+
+        $spec = [
+            'form' => MaterialForm::Other,
+            'alloy_id' => $this->alloyId($alloy),
+            'temper_id' => $this->temperId($temper),
+            'thickness_mm' => 0,
+            'diameter_mm' => null,
+            'width_mm' => null,
+            'length_mm' => null,
+        ];
+
+        return Material::findDuplicate($spec) ?? Material::create([
+            ...$spec,
+            'is_active' => false,
+            'notes' => 'PLACEHOLDER: ukuran kontrak Ningbo Jinyi belum diketahui (PI belum berbentuk Excel). Ganti baris PO dengan bahan yang benar setelah PI dirinci.',
         ]);
     }
 
