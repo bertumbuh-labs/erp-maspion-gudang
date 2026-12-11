@@ -2,18 +2,22 @@
 
 namespace App\Support;
 
+use App\Enums\CastType;
 use App\Enums\MaterialForm;
 
 /**
  * Kode, nama tampilan, dan berat per lembar bahan baku (docs 03 bagian 4.5).
  * Satu-satunya tempat rumus ini ditulis, dipakai model, form, impor, dan tes.
  *
- * Jenis cor (CC/DC) bukan bagian kode maupun aturan unik: stok gudang tidak mencatatnya.
+ * Jenis cor (CC/DC) bagian dari identitas bahan karena gudang memisahkan stoknya: bahan CC dan DC
+ * dengan ukuran sama adalah dua bahan, dan jenis cor ditulis di belakang kode dan nama.
+ * Bahan lama yang jenis cornya belum diketahui (null) tetap memakai kode dan nama tanpa akhiran.
  */
 final class MaterialSpec
 {
     /**
      * Kode otomatis. Ketebalan dua desimal, ukuran tanpa desimal bila bulat.
+     * Jenis cor ditambahkan di belakang, misalnya "1100-H0-0.75x400-CC".
      */
     public static function code(
         MaterialForm $form,
@@ -23,10 +27,11 @@ final class MaterialSpec
         ?float $diameter = null,
         ?float $width = null,
         ?float $length = null,
+        ?CastType $castType = null,
     ): string {
         $head = "{$alloy}-{$temper}-".number_format($thickness, 2, '.', '');
 
-        return match ($form) {
+        $code = match ($form) {
             MaterialForm::Circle => $head.'x'.self::dimension($diameter),
             MaterialForm::Rectangle => $head.'x'.self::dimension($width).'x'.self::dimension($length),
             MaterialForm::Oval => $head.'x'.self::dimension($width).'x'.self::dimension($length).'-OVAL',
@@ -34,10 +39,12 @@ final class MaterialSpec
             MaterialForm::Sheet => $head.'-SHEET',
             MaterialForm::Other => $head.'-OTHER',
         };
+
+        return $castType ? "{$code}-{$castType->value}" : $code;
     }
 
     /**
-     * Nama tampilan, misalnya "0,50 × 460 · 1100 H0".
+     * Nama tampilan, misalnya "0,50 × 460 · 1100 H0 · CC".
      */
     public static function displayName(
         MaterialForm $form,
@@ -47,6 +54,7 @@ final class MaterialSpec
         ?float $diameter = null,
         ?float $width = null,
         ?float $length = null,
+        ?CastType $castType = null,
     ): string {
         $thick = number_format($thickness, 2, ',', '');
         $size = match ($form) {
@@ -58,7 +66,33 @@ final class MaterialSpec
             MaterialForm::Other => ' lainnya',
         };
 
-        return "{$thick}{$size} · {$alloy} {$temper}";
+        $name = "{$thick}{$size} · {$alloy} {$temper}";
+
+        return $castType ? "{$name} · {$castType->value}" : $name;
+    }
+
+    /**
+     * Ukuran saja untuk kolom SIZE di dokumen keluar, misalnya "0,40 x 315" (ketebalan x diameter).
+     * Persegi dan oval ditulis ketebalan x lebar x panjang, coil ketebalan x lebar.
+     */
+    public static function size(
+        MaterialForm $form,
+        float $thickness,
+        ?float $diameter = null,
+        ?float $width = null,
+        ?float $length = null,
+        string $decimal = ',',
+    ): string {
+        $thick = number_format($thickness, 2, $decimal, '');
+
+        $parts = match ($form) {
+            MaterialForm::Circle => [$diameter],
+            MaterialForm::Rectangle, MaterialForm::Oval => [$width, $length],
+            MaterialForm::Coil => [$width],
+            default => [],
+        };
+
+        return implode(' x ', [$thick, ...array_map(fn (?float $value) => self::dimension($value, $decimal), $parts)]);
     }
 
     /**

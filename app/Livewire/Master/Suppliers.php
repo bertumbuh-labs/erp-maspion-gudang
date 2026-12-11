@@ -34,7 +34,8 @@ class Suppliers extends MasterPage
 
     protected function fields(): array
     {
-        $parents = Supplier::active()
+        $parents = Supplier::query()
+            ->where(fn ($query) => $query->active()->orWhere('id', (int) ($this->form['parent_supplier_id'] ?? 0)))
             ->when($this->editingId, fn ($query) => $query->whereKeyNot($this->editingId))
             ->orderBy('code')->pluck('code', 'id')->all();
 

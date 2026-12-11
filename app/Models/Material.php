@@ -9,6 +9,8 @@ use App\Support\MaterialSpec;
 use Database\Factories\MaterialFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,7 +18,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Bahan baku. Kode, nama tampilan, dan berat per lembar dibuat otomatis dari spesifikasi
- * saat disimpan (docs 03 bagian 4.5). Jenis cor (CC/DC) hanya atribut, tidak membedakan bahan.
+ * saat disimpan (docs 03 bagian 4.5). Jenis cor (CC/DC) membedakan bahan: stoknya dipisah, dan
+ * bahan lama yang jenis cornya kosong tetap sah sampai jenisnya diketahui.
  * Berat yang sudah tersimpan tidak berubah sendiri ketika density alloy diubah;
  * gunakan recalculateWeight() secara sengaja.
  */
@@ -32,7 +35,7 @@ class Material extends Model
 
     /** Kolom yang membentuk spesifikasi unik bahan. */
     public const SPEC_COLUMNS = [
-        'form', 'alloy_id', 'temper_id', 'thickness_mm', 'diameter_mm', 'width_mm', 'length_mm',
+        'form', 'cast_type', 'alloy_id', 'temper_id', 'thickness_mm', 'diameter_mm', 'width_mm', 'length_mm',
     ];
 
     protected static function booted(): void
@@ -83,6 +86,20 @@ class Material extends Model
     }
 
     /**
+     * Kode tanpa akhiran jenis cor (-CC/-DC), untuk tampilan di samping nama yang sudah memuat jenis cor.
+     */
+    protected function codeWithoutCastType(): Attribute
+    {
+        return Attribute::get(function (): string {
+            $suffix = $this->cast_type ? '-'.$this->cast_type->value : '';
+
+            return $suffix !== '' && str_ends_with($this->code, $suffix)
+                ? substr($this->code, 0, -strlen($suffix))
+                : $this->code;
+        });
+    }
+
+    /**
      * Isi kode, nama tampilan, dan berat dari spesifikasi.
      */
     public function applyGeneratedFields(): void
@@ -98,8 +115,8 @@ class Material extends Model
         $length = $this->nullableFloat('length_mm');
         $thickness = (float) $this->thickness_mm;
 
-        $this->code = MaterialSpec::code($form, $alloy->code, $temper->code, $thickness, $diameter, $width, $length);
-        $this->display_name = MaterialSpec::displayName($form, $alloy->code, $temper->code, $thickness, $diameter, $width, $length);
+        $this->code = MaterialSpec::code($form, $alloy->code, $temper->code, $thickness, $diameter, $width, $length, $this->cast_type);
+        $this->display_name = MaterialSpec::displayName($form, $alloy->code, $temper->code, $thickness, $diameter, $width, $length, $this->cast_type);
 
         $specChanged = ! $this->exists || $this->isDirty([...self::SPEC_COLUMNS, 'weight_override']);
 
@@ -133,7 +150,9 @@ class Material extends Model
                 );
 
                 if ($weight !== null && (float) $material->weight_per_piece_kg !== $weight) {
+                    $previous = $material->weight_per_piece_kg;
                     $material->forceFill(['weight_per_piece_kg' => $weight])->saveQuietly();
+                    AuditLog::record('update', $material, ['weight_per_piece_kg' => $previous], ['weight_per_piece_kg' => $weight]);
                     $updated++;
                 }
             });
@@ -148,9 +167,32 @@ class Material extends Model
      */
     public static function findDuplicate(array $spec, ?int $ignoreId = null): ?self
     {
+        return static::matchingSpec($spec, self::SPEC_COLUMNS, $ignoreId)->first();
+    }
+
+    /**
+     * Bahan dengan bentuk, paduan, temper, dan ukuran yang sama, apa pun jenis cornya. Untuk impor
+     * dan pencarian yang tidak tahu jenis cor. Bila ada versi CC dan DC, yang pertama yang diambil.
+     *
+     * @param  array<string, mixed>  $spec
+     */
+    public static function findBySize(array $spec): ?self
+    {
+        $columns = array_values(array_diff(self::SPEC_COLUMNS, ['cast_type']));
+
+        return static::matchingSpec($spec, $columns)->orderBy('id')->first();
+    }
+
+    /**
+     * @param  array<string, mixed>  $spec
+     * @param  list<string>  $columns
+     * @return Builder<self>
+     */
+    private static function matchingSpec(array $spec, array $columns, ?int $ignoreId = null): Builder
+    {
         $query = static::query()->when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId));
 
-        foreach (self::SPEC_COLUMNS as $column) {
+        foreach ($columns as $column) {
             $value = $spec[$column] ?? null;
             $value = $value instanceof \BackedEnum ? $value->value : $value;
 
@@ -159,7 +201,22 @@ class Material extends Model
                 : $query->where($column, $value);
         }
 
-        return $query->first();
+        return $query;
+    }
+
+    /**
+     * Bahan lama dengan ukuran dan paduan yang sama tetapi jenis cornya masih kosong. Bahan itu
+     * kemungkinan barang yang sama, jadi jenis cornya sebaiknya diisi di sana, bukan dibuat bahan baru.
+     *
+     * @param  array<string, mixed>  $spec
+     */
+    public static function findUntypedTwin(array $spec, ?int $ignoreId = null): ?self
+    {
+        if (blank($spec['cast_type'] ?? null)) {
+            return null;
+        }
+
+        return static::findDuplicate([...$spec, 'cast_type' => null], $ignoreId);
     }
 
     private function nullableFloat(string $attribute): ?float

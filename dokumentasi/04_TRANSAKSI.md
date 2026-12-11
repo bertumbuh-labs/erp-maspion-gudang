@@ -57,6 +57,14 @@ PO dan kiriman memakai status yang sama, tetapi tidak menulis buku stok.
 - **Kunci saat finalisasi:** finalisasi mengambil kunci per gudang + bahan (advisory lock) supaya dua pemakaian bersamaan tidak sama-sama lolos.
 - Semua perubahan tercatat di tabel audit `trx_audit_logs` (siapa, kapan, tabel, id, nilai sebelum dan sesudah).
 
+**Cakupan log audit (`trx_audit_logs`):** semua tambah, ubah, dan hapus oleh user tercatat, bukan hanya dokumen transaksi.
+- Dokumen transaksi dan barisnya (trait `Audited` pada model dokumen).
+- Master data: gudang, divisi, mesin, bahan, supplier, produk, kategori, alloy, temper (lewat `IsMasterData`), serta BOM (`md_product_components`), alias produk, parameter stok bahan, dan penambahan divisi ke produk. Hitung ulang berat massal dari alloy dicatat per bahan.
+- Akun user (`users`): tambah, ubah data, ubah level (`role` sebelum dan sesudah), aktif atau nonaktif, reset dan ganti password, serta pemberian dan pencabutan akses Claude. Nilai password (hash) tidak pernah ditulis; log hanya menandai `password = [disembunyikan]`. Preferensi satuan berat dan penanda login terakhir tidak dicatat.
+- Unduhan dokumen (`action = 'export'`) dan reset master (`action = 'reset'`).
+- Log tidak bisa diubah, dihapus, maupun di-`TRUNCATE`: trigger `trx_audit_logs_immutable` menolak UPDATE dan DELETE, trigger `trx_audit_logs_no_truncate` menolak TRUNCATE. Satu-satunya pengecualian adalah `php artisan master:reset --semua`, yang membuka pengosongan lewat pengaturan sesi `app.allow_audit_truncate` di dalam satu transaksi, lalu menulis baris `reset` sebagai catatan pertama.
+- Dibaca administrator (`audit.view`) di **Pengaturan → Log audit** (`/admin/audit`, nama route `admin.audit`): filter user, aksi, tabel, ID data, dan rentang tanggal; isi sebelum dan sesudah bisa dibuka per baris. Halaman hanya membaca.
+
 ### Kolom standar header
 
 | Kolom | Tipe | Keterangan |
@@ -99,7 +107,7 @@ PO dan kiriman memakai status yang sama, tetapi tidak menulis buku stok.
 | Aturan | Isi |
 |---|---|
 | Finalisasi | Semua user boleh finalkan penerimaan, pemakaian, transfer, konversi bahan, PO, kiriman. **Penyesuaian (opname/koreksi/scrap/reclass) hanya super user** |
-| Akses per gudang | User dengan `warehouse_id` terisi hanya bisa **membuat, edit, dan finalkan** dokumen di gudangnya, tetapi bisa **melihat** semua gudang. User tanpa `warehouse_id`, super user, dan administrator: semua gudang. Transfer dibuat oleh user gudang **asal** |
+| Akses per gudang | User dengan `warehouse_id` terisi hanya bisa **membuat, edit, dan finalkan** dokumen di gudangnya, tetapi bisa **melihat** semua gudang. User tanpa `warehouse_id`, super user, dan administrator: semua gudang. Transfer dibuat oleh user gudang **asal**. **Pengecualian Order (PO)**: PO tidak terikat satu gudang, jadi user gudang hanya mengubah **baris** divisi gudangnya (menambah, mengubah, menghapus). Baris divisi gudang lain terkunci. Header PO, pembuatan PO baru, dan finalisasi hanya untuk user tanpa gudang, super user, dan administrator |
 | PO dan kiriman | Tidak terikat gudang. Semua user boleh membuat dan mengedit |
 | Batal | Super user dan administrator |
 
@@ -151,7 +159,23 @@ Jika supplier setuju mengganti barang reject, dibuat baris PO baru atau `ordered
 
 **Tutup sisa (close short):** super user bisa menandai sisa order yang sudah pasti tidak dikirim, misalnya sisa lama 6–10 bulan, **wajib mengisi alasan**. Administrator mendapat notifikasi di aplikasi (lihat bagian 10, `trx_notifications`). Setelah ditutup, sisa itu tidak lagi dihitung sebagai "barang di jalan".
 
-**Ekspor ke supplier:** PO berstatus final bisa diunduh sebagai PDF atau Excel (`trx.orders.pdf`, `trx.orders.excel`, layanan `PurchaseOrderExport`). Kop perusahaan dan logo diatur di `config/erp.php` bagian `company`. Bahasa dokumen Indonesia bila `md_suppliers.country` = `ID`, selain itu Inggris. Jumlah ditulis dalam MT (`ordered_kg` / 1000), nilai baris = MT × `unit_price_per_ton`. Baris tanpa harga tampil `-` dan tidak masuk total nilai. Draft dan PO batal ditolak (403). Unduhan dicatat di `trx_audit_logs` dengan `action = 'export'`.
+**Ekspor ke supplier:** PO berstatus final bisa diunduh sebagai PDF atau Excel (`trx.orders.pdf`, `trx.orders.excel`, layanan `PurchaseOrderExport`). Kop perusahaan dan logo diatur di `config/erp.php` bagian `company`. PDF memakai warna merk (merah) hanya pada nama perusahaan dan garis atas, selebihnya abu-abu netral. Excel sengaja sederhana: teks biasa tanpa logo atau warna latar, dengan rumus jumlah dan total. Bahasa dokumen Indonesia bila `md_suppliers.country` = `ID`, selain itu Inggris. Jumlah ditulis dalam MT (`ordered_kg` / 1000), nilai baris = MT × `unit_price_per_ton`. Baris tanpa harga tampil `-` dan tidak masuk total nilai. Draft dan PO batal ditolak (403). Unduhan dicatat di `trx_audit_logs` dengan `action = 'export'`.
+
+**Ekspor kiriman (packing list):** kiriman berstatus final bisa diunduh sebagai PDF atau Excel (`trx.shipments.pdf`, `trx.shipments.excel`, layanan `ShipmentExport`), dengan kop, bahasa, dan gaya yang sama seperti ekspor order. Isinya rincian kiriman (referensi, kontainer, B/L, aju bea cukai, ETD, ETA, tanggal tiba), lalu baris per kontrak, bahan, gudang tujuan, lembar, dan berat packing list dalam MT beserta totalnya. Draft dan kiriman batal ditolak (403). Unduhan dicatat di `trx_audit_logs` dengan `action = 'export'`.
+
+**Ekspor penerimaan (bukti penerimaan barang):** penerimaan berstatus final bisa diunduh sebagai PDF atau Excel (`trx.receipts.pdf`, `trx.receipts.excel`, layanan `ReceiptExport`). Dokumen untuk arsip gudang, jadi selalu berbahasa Indonesia dan beratnya dalam kg. Isinya gudang penerima, supplier, sumber, surat jalan, dan kiriman (bila ada), lalu baris bahan dengan packing list, berat timbang, selisih (%), dan kualitas. Selisih yang melebihi toleransi pengaturan ditandai `*`. Total diberi rincian baik dan reject bila ada barang reject, dan ada dua kolom tanda tangan (petugas gudang dan mengetahui). Draft dan penerimaan batal ditolak (403). Unduhan dicatat di `trx_audit_logs` dengan `action = 'export'`.
+
+**Ekspor dokumen stok internal:** pemakaian, transfer, retur produksi, konversi, dan opname/koreksi/afalan/pindah status/saldo awal yang sudah final bisa diunduh sebagai PDF atau Excel (`trx.issues`, `trx.transfers`, `trx.returns`, `trx.conversions`, `trx.adjustments`, masing-masing dengan akhiran `.pdf` dan `.excel`). Semuanya memakai satu pembuat dokumen (`StockDocumentExport`, isi disusun `StockDocumentData`), selalu berbahasa Indonesia, beratnya dalam kg, dan bergaya sama dengan ekspor order. Isi tiap dokumen:
+
+| Halaman | Judul dokumen | Isi utama | Tanda tangan |
+|---|---|---|---|
+| Pemakaian | Bukti Pemakaian Bahan | Gudang, divisi, shift; baris bahan, mesin, produk, lembar, berat dipakai | Petugas Gudang, Penerima (Produksi), Mengetahui |
+| Transfer | Bukti Transfer Antar Gudang | Gudang asal dan tujuan; baris bahan, status stok, berat | Pengirim, Penerima, Mengetahui |
+| Retur produksi | Bukti Retur Produksi | Gudang, divisi; bahan dikeluarkan, kembali sebagai, kualitas, dampak stok, berat | Pengembali, Petugas Gudang, Mengetahui |
+| Konversi | Bukti Konversi Bahan | Gudang, bahan asal; bahan hasil, berat, porsi; ringkasan asal, hasil, afalan, rendemen | Petugas Gudang, Mengetahui |
+| Opname dan penyesuaian | Berita Acara Opname, Koreksi, Afalan, Pindah Status, atau Saldo Awal (menurut jenis) | Kolom menyesuaikan jenis: stok sistem, hitung fisik, selisih; atau penyesuaian dan alasan; atau status asal dan tujuan | Opname: Petugas Hitung, Kepala Gudang, Mengetahui; jenis lain: Petugas Gudang, Mengetahui |
+
+Alasan stok minus (bila ada) ikut dicetak di rincian dokumen. Draft dan dokumen batal ditolak (403). Unduhan dicatat di `trx_audit_logs` dengan `action = 'export'`.
 
 ---
 
@@ -244,6 +268,13 @@ Laporan pemakaian gudang sekarang: satu baris per tanggal, kolom per mesin, per 
 | `issued_kg` | numeric(14,3) | ✓ | |
 | `pieces` | integer | | |
 | `product_id` | FK, nullable | | Produk tujuan, **opsional** di phase 1 (laporan sekarang tidak mencatatnya) |
+| `component` | string(10), nullable | | Komponen BOM yang dipakai (`strainer`, `lid`, `body`, dan seterusnya). Hanya bisa diisi bila `product_id` terisi |
+
+**Aturan komponen dan BOM:**
+- Pilihan komponen diambil dari BOM produk itu di divisi pada header dokumen. Mengganti produk mengosongkan komponen yang tidak ada di BOM produk baru.
+- Memilih komponen mengisi bahan otomatis bila komponen itu hanya punya satu bahan di BOM. Bila ada beberapa bahan, user memilih sendiri.
+- Bahan di luar BOM **tetap boleh disimpan**, karena bahan pengganti kadang dipakai di lapangan. Baris itu hanya diberi peringatan kuning di kolom Keterangan.
+- Komponen tanpa produk, atau komponen yang tidak ada di BOM, ditolak saat menyimpan.
 
 **Aturan stok minus:**
 - Pemakaian yang membuat stok sebuah bahan di gudang menjadi minus **ditolak** untuk user biasa (dicek per tanggal, lihat bagian 2).
@@ -445,7 +476,7 @@ User `erp_readonly` (untuk Claude/MCP) **hanya** diberi akses ke view `vw_` di a
 
 | Halaman | Isi utama | User | Super user | Admin |
 |---|---|:-:|:-:|:-:|
-| Order (PO) | Daftar kontrak, sisa order, detail per baris | buat, edit, finalkan | + batal, tutup sisa | semua |
+| Order (PO) | Daftar kontrak, sisa order, detail per baris | user gudang: ubah baris divisi gudangnya saja. User tanpa gudang: buat, edit, finalkan | + batal, tutup sisa | semua |
 | Kiriman | Daftar kontainer, ETA, isi per kontrak dan gudang | buat, edit, finalkan | + batal | semua |
 | Penerimaan | Input timbang, cek vs packing list | buat, edit, finalkan (gudangnya) | + batal | semua |
 | Pemakaian | Input harian per divisi dan mesin | buat, edit, finalkan (gudangnya) | + batal, finalisasi minus | semua |

@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\DB;
  * Mencari bahan dari tulisan bebas (docs 06 bagian 6, aturan 1): kode ERP, kode gudang lama,
  * atau ukuran seperti "0,5 x 460", "0.50 X 460 soft", "3003 H14 0,8x520".
  *
+ * Kode tanpa akhiran jenis cor ("1100-H0-0.75x400") menemukan versi CC dan DC-nya sekaligus,
+ * karena keduanya bahan terpisah dan pengguna yang harus memilih.
+ *
  * Hasil bisa nol, satu, atau banyak bahan. Pemanggil yang menentukan: kosong berarti tidak
  * ditemukan, lebih dari satu berarti minta pengguna memilih (jangan menebak). Hanya membaca
  * view `vw_materials` lewat koneksi read-only.
@@ -81,7 +84,7 @@ final class MaterialParser
 
         return self::materials()
             ->where(function (Builder $query) use ($compact): void {
-                $query->whereRaw('upper(code) = ?', [$compact])
+                $query->whereRaw('upper(code) IN (?, ?, ?)', [$compact, "{$compact}-CC", "{$compact}-DC"])
                     ->orWhereRaw("? = ANY(string_to_array(regexp_replace(upper(legacy_codes), '\\s+', '', 'g'), ','))", [$compact]);
             })
             ->orderBy('code')

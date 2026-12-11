@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\TracksAuthor;
 use Database\Factories\ProductAliasFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -18,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ProductAlias extends Model
 {
     /** @use HasFactory<ProductAliasFactory> */
-    use HasFactory, TracksAuthor;
+    use Audited, HasFactory, TracksAuthor;
 
     protected static function booted(): void
     {

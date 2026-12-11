@@ -11,6 +11,13 @@ use App\Models\User;
  */
 final class WarehouseAccess
 {
+    /** Terikat satu gudang dan bukan super user atau administrator. */
+    public static function isRestricted(User $user): bool
+    {
+        return $user->warehouse_id !== null
+            && ! $user->hasAnyRole([Role::SuperUser->value, Role::Administrator->value]);
+    }
+
     public static function canWrite(User $user, ?int $warehouseId): bool
     {
         if ($warehouseId === null || $user->warehouse_id === null) {

@@ -44,12 +44,15 @@
         @endif
 
         <x-panel title="Header">
+            @if ($canEdit && ! $headerEditable)
+                <p class="mb-3 type-small">Header hanya bisa diubah oleh user tanpa gudang atau Super User.</p>
+            @endif
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 @foreach ($headerFields as $field)
                     @include('livewire.transaksi.partials.field', [
                         'field' => $field,
                         'model' => 'header.'.$field['name'],
-                        'disabled' => ! $canEdit || (($field['lockedWhenSaved'] ?? false) && ! $isNew),
+                        'disabled' => ! $canEdit || ! $headerEditable || (($field['lockedWhenSaved'] ?? false) && ! $isNew),
                         'error' => $errors->first('header.'.$field['name']),
                     ])
                 @endforeach
@@ -79,14 +82,21 @@
                 </thead>
                 <tbody>
                     @foreach ($lines as $index => $line)
+                        @php($lineLocked = filled($line['id'] ?? null) && in_array((int) $line['id'], $lockedLineIds, true))
                         <tr wire:key="line-{{ $line['_key'] }}">
-                            <td class="num whitespace-nowrap">{{ $index + 1 }}</td>
+                            <td class="num whitespace-nowrap">
+                                {{ $index + 1 }}
+                                @if ($lineLocked)
+                                    <x-icon name="lock" class="ml-1 inline text-mill" :title="$lockedLineNotes[(int) $line['id']] ?? 'Baris terkunci'" />
+                                    <span class="sr-only">{{ $lockedLineNotes[(int) $line['id']] ?? 'Baris terkunci' }}</span>
+                                @endif
+                            </td>
                             @foreach ($lineFields as $field)
                                 <td @class(['min-w-72' => ($field['type'] ?? '') === 'material', 'min-w-40' => ($field['type'] ?? '') === 'select', 'min-w-28' => ! in_array($field['type'] ?? '', ['material', 'select'], true)])>
                                     @include('livewire.transaksi.partials.field', [
-                                        'field' => $field,
+                                        'field' => isset($field['rowField']) ? [...$field, ...$field['rowField']($line)] : $field,
                                         'model' => 'lines.'.$index.'.'.$field['name'],
-                                        'disabled' => ! $canEdit,
+                                        'disabled' => ! $canEdit || $lineLocked,
                                         'hideLabel' => true,
                                         'error' => $errors->first('lines.'.$index.'.'.$field['name']),
                                     ])
@@ -95,23 +105,38 @@
                             @if ($showLineInfo)
                                 <td class="min-w-48 type-small">
                                     {{ $lineInfos[$index] ?? '' }}
+                                    @if (! empty($lineWarnings[$index]))
+                                        <span class="block text-watch">{{ $lineWarnings[$index] }}</span>
+                                    @endif
                                     @if ($line['_suggested'] ?? false)
                                         <span class="block text-watch">Berat diusulkan dari berat per lembar. Periksa dan sesuaikan dengan hasil timbang.</span>
                                     @endif
                                 </td>
                             @endif
                             <td>
-                                @if ($canEdit)
-                                    <x-button wire:click="removeLine({{ $index }})" class="h-8 px-3">
-                                        <x-icon name="trash-2" />
-                                        <span class="sr-only">Hapus baris {{ $index + 1 }}</span>
-                                    </x-button>
-                                @endif
+                                <div class="flex items-center gap-1">
+                                    @if ($canToggleLineLock && filled($line['id'] ?? null))
+                                        <x-button wire:click="toggleLineLock({{ (int) $line['id'] }})" wire:loading.attr="disabled" wire:target="toggleLineLock" class="h-8 px-3">
+                                            <x-icon :name="$lineLocked ? 'lock-open' : 'lock'" />
+                                            <span class="sr-only">{{ $lineLocked ? 'Buka kunci' : 'Kunci' }} baris {{ $index + 1 }}</span>
+                                        </x-button>
+                                    @endif
+                                    @if ($canEdit && ! $lineLocked)
+                                        <x-button wire:click="removeLine({{ $index }})" class="h-8 px-3">
+                                            <x-icon name="trash-2" />
+                                            <span class="sr-only">Hapus baris {{ $index + 1 }}</span>
+                                        </x-button>
+                                    @endif
+                                </div>
                             </td>
                         </tr>
                     @endforeach
                 </tbody>
             </x-table>
+
+            @if ($lockedLineIds !== [] && $lockedLinesFootnote && ($canEdit || $canToggleLineLock))
+                <p class="mt-3 type-small">{{ $lockedLinesFootnote }}</p>
+            @endif
 
             @if ($canEdit)
                 <div class="mt-4">

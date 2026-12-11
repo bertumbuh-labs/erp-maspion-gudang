@@ -166,3 +166,10 @@ These rules are mandatory for every UI change and are documented in `dokumentasi
 - Livewire actions take the record id directly (for example `delete(int $id)`) and re-check business rules and permissions on the server. The browser confirmation is not a safeguard.
 - Write UI text in Indonesian, following the existing wording in the documentation.
 
+
+# Server file ownership (mandatory)
+
+The site runs as `www-data` but the agent terminal runs as `root`. Any `php artisan` command (including `test` and `tinker`) run as root leaves root-owned files in `storage/` and `bootstrap/cache/`, which causes HTTP 500 `touch(): Utime failed: Operation not permitted`.
+
+- Prefer `sudo -u www-data php artisan ...`.
+- After running artisan or the test suite as root, always run `chown -R www-data:www-data storage bootstrap/cache` and confirm `find storage bootstrap/cache ! -user www-data | wc -l` prints `0` before finishing.

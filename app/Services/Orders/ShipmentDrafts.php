@@ -17,10 +17,10 @@ class ShipmentDrafts
 {
     use GuardsMcpDrafts;
 
-    private const HEADER = ['shipment_ref', 'container_no', 'bl_no', 'customs_aju_no', 'doc_date', 'etd_date', 'eta_date', 'arrival_date', 'notes'];
+    private const HEADER = ['shipment_ref', 'container_no', 'vessel_name', 'bl_no', 'customs_aju_no', 'doc_date', 'etd_date', 'eta_date', 'arrival_date', 'notes'];
 
     /**
-     * @param  array{supplier_id: int, shipment_ref: string, container_no: ?string, bl_no: ?string, customs_aju_no: ?string, doc_date: string, etd_date: ?string, eta_date: ?string, arrival_date: ?string, notes: ?string, lines: list<array{po_line_id: int, warehouse_id: int, packing_list_kg: float, pieces: ?int}>}  $data
+     * @param  array{supplier_id: int, shipment_ref: string, container_no: ?string, vessel_name: ?string, bl_no: ?string, customs_aju_no: ?string, doc_date: string, etd_date: ?string, eta_date: ?string, arrival_date: ?string, notes: ?string, lines: list<array{po_line_id: int, warehouse_id: int, packing_list_kg: float, pieces: ?int}>}  $data
      * @return array{shipment: Shipment, lines: list<array<string, mixed>>, warnings: list<string>}
      *
      * @throws StockException

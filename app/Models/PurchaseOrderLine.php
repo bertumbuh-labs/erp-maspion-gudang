@@ -22,6 +22,7 @@ class PurchaseOrderLine extends Model
             'received_before_golive_kg' => 'decimal:3',
             'closed_short_kg' => 'decimal:3',
             'closed_short_at' => 'datetime',
+            'locked_at' => 'datetime',
         ];
     }
 
@@ -33,6 +34,16 @@ class PurchaseOrderLine extends Model
     public function division(): BelongsTo
     {
         return $this->belongsTo(Division::class);
+    }
+
+    public function locker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'locked_by');
+    }
+
+    public function isLocked(): bool
+    {
+        return $this->locked_at !== null;
     }
 
     public function material(): BelongsTo

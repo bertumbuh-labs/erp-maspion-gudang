@@ -3,6 +3,7 @@
 namespace App\Livewire\Transaksi;
 
 use App\Enums\StockStatus;
+use App\Livewire\Concerns\OffersFinalExports;
 use App\Models\Transfer;
 use App\Services\Stock\StockBalance;
 use App\Support\StockException;
@@ -12,6 +13,8 @@ use App\Support\StockException;
  */
 class TransferForm extends DocumentForm
 {
+    use OffersFinalExports;
+
     protected function modelClass(): string
     {
         return Transfer::class;
@@ -52,7 +55,7 @@ class TransferForm extends DocumentForm
             ['name' => 'from_warehouse_id', 'label' => 'Gudang asal', 'type' => 'select', 'rules' => ['required', 'exists:md_warehouses,id'],
                 'options' => fn (self $form) => $form->warehouseOptions((int) ($form->header['from_warehouse_id'] ?? 0))],
             ['name' => 'to_warehouse_id', 'label' => 'Gudang tujuan', 'type' => 'select', 'rules' => ['required', 'exists:md_warehouses,id', 'different:header.from_warehouse_id'],
-                'options' => fn (self $form) => $form->warehouseOptions(null, writableOnly: false)],
+                'options' => fn (self $form) => $form->warehouseOptions((int) ($form->header['to_warehouse_id'] ?? 0), writableOnly: false)],
             ['name' => 'notes', 'label' => 'Catatan', 'type' => 'textarea', 'rules' => ['nullable', 'string', 'max:1000']],
         ];
     }

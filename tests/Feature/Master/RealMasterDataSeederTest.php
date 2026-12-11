@@ -69,7 +69,7 @@ it('mengisi bahan, parameter stok, produk, dan BOM dari data real sesuai keputus
         $inactive = Material::where('is_active', false)->pluck('code')->sort()->values()->all();
 
         expect($inactive)->toHaveCount(9)
-            ->and($inactive)->toContain('3003-H0-1.40x425x425-OVAL', '1100-H12-0.70x226', '1100-FAB-4.00x1000x2000')
+            ->and($inactive)->toContain('3003-H0-1.40x425x425-OVAL', '1100-H12-0.70x226-DC', '1100-FAB-4.00x1000x2000')
             ->and(Temper::where('is_active', false)->pluck('code')->sort()->values()->all())->toBe(['1_5H', 'FAB', 'WARNA'])
             ->and(Material::where('is_active', false)->whereNull('notes')->count())->toBe(0);
     })();
@@ -102,10 +102,12 @@ it('mengisi bahan, parameter stok, produk, dan BOM dari data real sesuai keputus
         expect($checked)->toBeGreaterThan(780);
     })();
 
-    // Memetakan jenis cor sebagai atribut opsional dan tidak membedakan bahan.
+    // Memetakan jenis cor ke bahan: yang tercatat memakai akhiran kode, yang tidak tercatat tetap kosong tanpa akhiran.
     (function () {
         expect(Material::whereNull('cast_type')->count())->toBeGreaterThan(200)
             ->and(Material::whereNotNull('cast_type')->count())->toBeGreaterThan(400)
+            ->and(Material::whereNotNull('cast_type')->get()->every(fn (Material $material) => str_ends_with($material->code, '-'.$material->cast_type->value)))->toBeTrue()
+            ->and(Material::whereNull('cast_type')->get()->contains(fn (Material $material) => str_ends_with($material->code, '-CC') || str_ends_with($material->code, '-DC')))->toBeFalse()
             ->and(Material::where('legacy_codes', 'BBC050-0460DL')->exists() || Material::where('legacy_codes', 'like', '%BBC050-0460DL%')->exists())->toBeTrue();
     })();
 

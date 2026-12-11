@@ -29,7 +29,7 @@ return [
     ],
 
     /*
-    | AI Help (widget tanya-jawab). Kunci dibaca dari .env (ANTHROPIC_API_KEY atau CLAUDE_API_KEY).
+    | Bantuan (widget tanya-jawab). Kunci dibaca dari .env (ANTHROPIC_API_KEY atau CLAUDE_API_KEY).
     | Model dipilih yang paling hemat karena isinya percakapan.
     */
     'anthropic' => [

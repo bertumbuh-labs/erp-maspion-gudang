@@ -43,6 +43,7 @@ Warna status, **hanya** untuk menyatakan status, bukan hiasan:
 | `--ok` | `#2C7A4B` | Aman: di atas titik order ulang |
 | `--watch` | `#8F5B00` | Waspada: mendekati titik order ulang |
 | `--critical` | `#B3261E` | Kritis: stok minus, di bawah buffer, atau lewat titik order ulang |
+| `--watch-vivid` | `#B85C00` | Oranye terang khusus kepala toast peringatan di latar gelap |
 
 Setiap warna status **selalu disertai teks atau ikon**, tidak pernah hanya warna (pengguna buta warna tetap harus paham).
 
@@ -218,6 +219,7 @@ Tabel per kontrak: kontrak, supplier, tanggal order, order (t), diterima (t), si
 | Berat di ringkasan | ton, 1 desimal | 282,9 t |
 | Berat di detail ukuran | kg, tanpa desimal | 1.245 kg |
 | Pemisah ribuan / desimal | titik / koma (id-ID) | 1.430,5 t |
+| Warna desimal | koma dan angka di belakangnya berwarna oranye tua `--decimal` (`#C2410C`), supaya beda dari titik ribuan di layar kecil. Otomatis lewat `resources/js/decimal-highlight.js`; matikan per elemen dengan `data-no-decimal-highlight` | <span style="color:#C2410C">,5</span> pada 1.430,5 t |
 | Daya tahan | bulan, 1 desimal | 4,5 bln |
 | Negatif | tanda minus asli, warna `--critical` | −1,2 t |
 | Tanggal | tanggal bulan-singkat tahun | 2 Des 2026 |
@@ -265,7 +267,7 @@ Jangan pernah membuat hal berikut, kecuali administrator memintanya secara tertu
 | Panel | Latar `--sheet`, border 1 px `--rule`, radius 6, padding 24 px, judul bagian di dalam |
 | Ikon | Lucide, garis 1.5 px, ukuran 16 atau 20 px |
 | Konfirmasi | SweetAlert2 lewat `<x-button confirm="...">`. Lihat bagian 7.1 |
-| Notifikasi (toast) | Kanan bawah, hilang setelah 5 detik, bisa ditutup. Lihat bagian 7.1 |
+| Notifikasi (toast) | Kanan bawah, latar gelap dengan kepala berwarna sesuai jenis (hijau berhasil, merah gagal, oranye perhatian, biru info), garis hitung mundur, berhenti bila disorot kursor, bisa ditutup. Hilang setelah 5 detik (galat 8 detik). Lihat bagian 7.1 |
 
 ### 7.1 Konfirmasi dan notifikasi (aturan baku)
 
@@ -274,7 +276,7 @@ Dua mekanisme saja, tidak ada yang lain:
 | Kebutuhan | Pakai | Cara |
 |---|---|---|
 | Menanyakan persetujuan sebelum tindakan (hapus, nonaktifkan, reset, batalkan, hitung ulang) | **SweetAlert2** | `<x-button wire:click="aksi(1)" confirm="Pesan" confirm-title="Judul" confirm-label="Hapus" confirm-danger>` |
-| Memberi tahu hasil (berhasil, gagal, ditolak) | **Toast** | Livewire: `$this->dispatch('toast', message: '...', kind: 'error')`. `kind` boleh dihilangkan untuk info |
+| Memberi tahu hasil (berhasil, gagal, ditolak) | **Toast** | Livewire: `$this->dispatch('toast', message: '...', kind: 'error')`. `kind` boleh dihilangkan untuk info. Jenis lain: `success`, `warning`, `error` |
 
 Aturan:
 

@@ -33,11 +33,12 @@ enum Role: string
             'trx.view', 'trx.create', 'trx.update', 'trx.post',
         ];
 
-        $supervisor = [...$base, 'master.delete', 'trx.void', 'period.close', 'adjustment.post', 'po.close', 'mcp.sql', 'mcp.write'];
+        $supervisor = [...$base, 'master.delete', 'trx.void', 'period.close', 'adjustment.post', 'po.close', 'po.lock', 'mcp.sql', 'mcp.write'];
 
         return match ($this) {
             self::User => $base,
-            self::SuperUser => $supervisor,
+            // user.manage untuk super user dibatasi di UserAccounts: hanya akun level user dan akunnya sendiri.
+            self::SuperUser => [...$supervisor, 'user.manage'],
             self::Administrator => [
                 ...$supervisor,
                 'period.reopen', 'user.manage', 'audit.view', 'settings.manage',

@@ -7,11 +7,17 @@ use App\Support\Fmt;
 /**
  * Satuan berat yang ditampilkan dan diinput di layar. Database selalu menyimpan kg;
  * enum ini hanya menerjemahkan antara kg dan satuan pilihan user.
+ *
+ * Lembar bukan satuan berat biasa: jumlah lembar bergantung pada berat per lembar bahan di baris itu.
+ * Karena itu semua fungsi di enum ini memperlakukan Lembar seperti kg (untuk total, bahan tanpa
+ * rumus, dan halaman tanpa baris bahan). Konversi lembar per baris memakai `piecesFromKg()` dan
+ * `kgFromPieces()` dengan berat per lembar bahan.
  */
 enum WeightUnit: string
 {
     case Kg = 'kg';
     case Ton = 'ton';
+    case Pieces = 'pcs';
 
     private const KG_PER_TON = 1000;
 
@@ -25,14 +31,17 @@ enum WeightUnit: string
 
     public function label(): string
     {
-        return $this->value;
+        return match ($this) {
+            self::Pieces => 'lembar',
+            default => $this->value,
+        };
     }
 
-    /** Singkatan di samping angka. Contoh: kg, t */
+    /** Singkatan di samping angka. Contoh: kg, t. Lembar memakai kg untuk angka yang bukan per baris bahan. */
     public function symbol(): string
     {
         return match ($this) {
-            self::Kg => 'kg',
+            self::Kg, self::Pieces => 'kg',
             self::Ton => 't',
         };
     }
@@ -40,6 +49,32 @@ enum WeightUnit: string
     public function isTon(): bool
     {
         return $this === self::Ton;
+    }
+
+    public function isPieces(): bool
+    {
+        return $this === self::Pieces;
+    }
+
+    /**
+     * Jumlah lembar (dibulatkan ke bilangan bulat, minimal 1 bila ada berat) dari berat dalam kg
+     * dan berat per lembar. Null bila berat per lembar tidak ada.
+     */
+    public static function piecesFromKg(float $kg, ?float $perPieceKg): ?int
+    {
+        if ($perPieceKg === null || $perPieceKg <= 0) {
+            return null;
+        }
+
+        $pieces = (int) round($kg / $perPieceKg);
+
+        return $kg > 0 ? max(1, $pieces) : $pieces;
+    }
+
+    /** Berat kg dari jumlah lembar, dibulatkan ke 3 desimal seperti kolom database. */
+    public static function kgFromPieces(float $pieces, float $perPieceKg): float
+    {
+        return round($pieces * $perPieceKg, 3);
     }
 
     public function fromKg(float $kg): float
@@ -67,10 +102,16 @@ enum WeightUnit: string
         return $this->format($kg, $kgPrecision).' '.$this->symbol();
     }
 
-    /** Ganti "(kg)" pada label kolom atau isian menjadi satuan ini. */
+    /** Ganti "(kg)" pada label kolom atau isian menjadi satuan ini. Lembar tetap kg, karena angka itu bukan per baris bahan. */
     public function relabel(string $label): string
     {
         return $this->isTon() ? str_replace('(kg)', '(ton)', $label) : $label;
+    }
+
+    /** Seperti relabel(), tetapi untuk kolom yang berisi satu bahan per baris: lembar menjadi "(lembar)". */
+    public function relabelForRows(string $label): string
+    {
+        return $this->isPieces() ? str_replace('(kg)', '(lembar)', $label) : $this->relabel($label);
     }
 
     /**

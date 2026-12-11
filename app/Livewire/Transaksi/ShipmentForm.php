@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Transaksi;
 
+use App\Livewire\Concerns\OffersFinalExports;
 use App\Models\Receipt;
 use App\Models\Shipment;
 use App\Models\ShipmentLine;
@@ -15,6 +16,11 @@ use Illuminate\Validation\Rule;
  */
 class ShipmentForm extends DocumentForm
 {
+    use OffersFinalExports;
+
+    /** Batas pilihan baris PO yang belum dipilih, supaya daftar tetap ringan. */
+    private const PO_LINE_OPTION_LIMIT = 300;
+
     protected function modelClass(): string
     {
         return Shipment::class;
@@ -43,6 +49,7 @@ class ShipmentForm extends DocumentForm
                 'rules' => fn (array $header) => ['required', 'string', 'max:40', Rule::unique('trx_shipments', 'shipment_ref')
                     ->where('supplier_id', (int) ($header['supplier_id'] ?: 0))->ignore($this->documentId)]],
             ['name' => 'container_no', 'label' => 'No. kontainer', 'type' => 'text', 'rules' => ['nullable', 'string', 'max:20']],
+            ['name' => 'vessel_name', 'label' => 'Nama kapal', 'type' => 'text', 'rules' => ['nullable', 'string', 'max:60']],
             ['name' => 'bl_no', 'label' => 'No. B/L', 'type' => 'text', 'rules' => ['nullable', 'string', 'max:40']],
             ['name' => 'customs_aju_no', 'label' => 'No. aju bea cukai', 'type' => 'text', 'rules' => ['nullable', 'string', 'max:40']],
             ['name' => 'doc_date', 'label' => 'Tanggal dokumen', 'type' => 'date', 'rules' => ['required', 'date']],
@@ -58,7 +65,7 @@ class ShipmentForm extends DocumentForm
         return [
             ['name' => 'po_line_id', 'label' => 'Baris PO', 'type' => 'select', 'rules' => ['required', 'exists:trx_purchase_order_lines,id'], 'options' => fn (self $form) => $form->poLineOptions()],
             ['name' => 'material_id', 'label' => 'Bahan', 'type' => 'material', 'rules' => ['required', 'exists:md_materials,id']],
-            ['name' => 'warehouse_id', 'label' => 'Gudang tujuan', 'type' => 'select', 'rules' => ['required', 'exists:md_warehouses,id'], 'options' => fn (self $form) => $form->warehouseOptions(writableOnly: false)],
+            ['name' => 'warehouse_id', 'label' => 'Gudang tujuan', 'type' => 'select', 'rules' => ['required', 'exists:md_warehouses,id'], 'options' => fn (self $form) => $form->warehouseOptions($form->lineIds('warehouse_id'), writableOnly: false)],
             ['name' => 'packing_list_kg', 'label' => 'Packing list (kg)', 'type' => 'number', 'rules' => ['required', 'numeric', 'gt:0', 'max:999999999']],
             ['name' => 'pieces', 'label' => 'Lembar', 'type' => 'number', 'step' => '1', 'rules' => ['nullable', 'integer', 'min:1']],
         ];
@@ -106,7 +113,8 @@ class ShipmentForm extends DocumentForm
     }
 
     /**
-     * Baris PO final milik supplier yang masih punya sisa, ditambah yang sudah dipilih.
+     * Baris PO final milik supplier yang masih punya sisa, ditambah yang sudah dipilih. Baris yang sudah
+     * dipilih selalu ikut walau di luar batas jumlah pilihan, supaya kolom tidak tampil kosong.
      *
      * @return array<int, string>
      */
@@ -117,11 +125,21 @@ class ShipmentForm extends DocumentForm
         }
 
         $selected = collect($this->lines)->pluck('po_line_id')->filter()->map(fn ($id) => (int) $id)->all();
+        $supplierId = (int) $this->header['supplier_id'];
 
-        return DB::table('vw_open_orders')
-            ->where('supplier_id', (int) $this->header['supplier_id'])
-            ->where(fn ($query) => $query->where('open_kg', '>', 0)->orWhereIn('po_line_id', $selected))
-            ->orderBy('contract_no')->orderBy('line_no')->limit(300)->get()
+        $chosen = DB::table('vw_open_orders')
+            ->where('supplier_id', $supplierId)
+            ->whereIn('po_line_id', $selected)
+            ->get();
+
+        $open = DB::table('vw_open_orders')
+            ->where('supplier_id', $supplierId)
+            ->where('open_kg', '>', 0)
+            ->whereNotIn('po_line_id', $selected)
+            ->orderBy('contract_no')->orderBy('line_no')->limit(self::PO_LINE_OPTION_LIMIT)->get();
+
+        return $chosen->concat($open)
+            ->sortBy([['contract_no', 'asc'], ['line_no', 'asc']])
             ->mapWithKeys(fn (object $row) => [$row->po_line_id => $row->contract_no.' #'.$row->line_no.' · '.$row->division_code.' · '.$row->material_name.' · sisa '.$this->unit()->formatWithSymbol((float) $row->open_kg)])
             ->all();
     }

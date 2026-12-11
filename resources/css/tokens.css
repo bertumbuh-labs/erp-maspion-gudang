@@ -1,5 +1,5 @@
 /*
- * Token desain ERP Gudang Bahan (docs 02 bagian 2).
+ * Token desain ERP Logam Jawa (docs 02 bagian 2).
  * Satu-satunya tempat nilai warna, huruf, jarak, sudut, dan bayangan didefinisikan.
  * Komponen hanya boleh memakai utilitas yang dihasilkan dari token ini.
  */
@@ -41,6 +41,12 @@
     --ok: #2c7a4b;
     --watch: #8f5b00;
     --critical: #b3261e;
+
+    /* Oranye terang untuk kepala toast peringatan di atas latar gelap. `--watch` terlalu gelap di sana. */
+    --watch-vivid: #b85c00;
+
+    /* Koma desimal dan angka di belakangnya. Bukan warna status. */
+    --decimal: #c2410c;
 }
 
 @theme {
@@ -61,6 +67,7 @@
     --color-on-anodize: var(--on-anodize);
     --color-ok: var(--ok);
     --color-watch: var(--watch);
+    --color-watch-vivid: var(--watch-vivid);
     --color-critical: var(--critical);
     --color-transparent: transparent;
     --color-current: currentColor;

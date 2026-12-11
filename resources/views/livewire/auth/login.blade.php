@@ -8,9 +8,10 @@
         <section class="w-full border-t border-rule bg-sheet p-6 md:w-auth md:rounded-panel md:border" aria-labelledby="login-title">
             <x-brand size="lg" />
 
-            <h1 id="login-title" class="mt-6 mb-6 type-page-title">Masuk ke ERP Gudang Bahan</h1>
+            {{-- Judul disembunyikan secara visual, tetap dibaca pembaca layar. --}}
+            <h1 id="login-title" class="sr-only">Masuk ke ERP Logam Jawa</h1>
 
-            <form wire:submit="login" class="flex flex-col gap-4" novalidate>
+            <form wire:submit="login" class="mt-6 flex flex-col gap-4" novalidate>
                 <x-input
                     label="Username"
                     name="username"
@@ -48,6 +49,13 @@
                     <span wire:loading wire:target="login">Memeriksa…</span>
                 </x-button>
             </form>
+
+            <div x-data="pwaInstall" x-show="available" x-cloak class="mt-4 border-t border-rule pt-4">
+                <x-button variant="secondary" class="w-full" x-on:click="install()">
+                    <x-icon name="download" :size="20" />
+                    <span>Pasang aplikasi</span>
+                </x-button>
+            </div>
 
             <p class="mt-6 type-small">Lupa password? Hubungi administrator.</p>
         </section>

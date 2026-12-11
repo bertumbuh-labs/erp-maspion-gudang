@@ -35,7 +35,7 @@ class Machines extends MasterPage
             [
                 'name' => 'division_id', 'label' => 'Divisi', 'type' => 'select',
                 'rules' => ['required', 'exists:md_divisions,id'],
-                'options' => Division::active()->orderBy('code')->pluck('code', 'id')->all(),
+                'options' => Division::query()->where(fn ($query) => $query->active()->orWhere('id', (int) ($this->form['division_id'] ?? 0)))->orderBy('code')->pluck('code', 'id')->all(),
             ],
             ['name' => 'notes', 'label' => 'Catatan', 'type' => 'textarea', 'rules' => ['nullable', 'string', 'max:1000']],
         ];

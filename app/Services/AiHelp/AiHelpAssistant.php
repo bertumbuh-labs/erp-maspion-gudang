@@ -3,6 +3,7 @@
 namespace App\Services\AiHelp;
 
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -10,12 +11,20 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
- * Pemanggil Claude (Anthropic Messages API) untuk widget AI Help.
+ * Pemanggil Claude (Anthropic Messages API) untuk widget Bantuan.
  * Knowledge dikirim sebagai blok system yang di-cache, jadi pesan berikutnya murah.
  */
 class AiHelpAssistant
 {
     public function __construct(private readonly KnowledgeBase $knowledge) {}
+
+    /**
+     * Nama asisten mengikuti jam: Karjo sebelum tengah hari (AM), Romlah sesudahnya (PM).
+     */
+    public static function personaName(?CarbonInterface $at = null): string
+    {
+        return ($at ?? now())->hour < 12 ? 'Karjo' : 'Romlah';
+    }
 
     public function isConfigured(): bool
     {
@@ -28,7 +37,7 @@ class AiHelpAssistant
     public function ask(User $user, array $history, string $question, ?string $page = null): string
     {
         if (! $this->isConfigured()) {
-            throw new AiHelpException('AI Help belum diaktifkan. Hubungi administrator.');
+            throw new AiHelpException('Bantuan belum diaktifkan. Hubungi administrator.');
         }
 
         $response = $this->send([
@@ -55,7 +64,7 @@ class AiHelpAssistant
             ->implode("\n"));
 
         if ($answer === '') {
-            throw new AiHelpException('AI Help tidak memberi jawaban. Coba ulangi pertanyaan Anda.');
+            throw new AiHelpException('Bantuan tidak memberi jawaban. Coba ulangi pertanyaan Anda.');
         }
 
         return $answer;
@@ -77,21 +86,21 @@ class AiHelpAssistant
                 ->timeout((int) config('erp.ai_help.timeout_seconds'))
                 ->post('/v1/messages', $payload);
         } catch (ConnectionException $exception) {
-            Log::warning('AI Help: tidak bisa terhubung ke Claude.', ['error' => $exception->getMessage()]);
+            Log::warning('Bantuan: tidak bisa terhubung ke Claude.', ['error' => $exception->getMessage()]);
 
-            throw new AiHelpException('AI Help sedang tidak bisa dihubungi. Coba lagi sebentar lagi.');
+            throw new AiHelpException('Bantuan sedang tidak bisa dihubungi. Coba lagi sebentar lagi.');
         }
 
         if ($response->failed()) {
-            Log::error('AI Help: Claude menolak permintaan.', [
+            Log::error('Bantuan: Claude menolak permintaan.', [
                 'status' => $response->status(),
                 'type' => $response->json('error.type'),
                 'message' => $response->json('error.message'),
             ]);
 
             throw new AiHelpException(match (true) {
-                $response->status() === 429 || $response->status() === 529 => 'AI Help sedang ramai. Coba lagi sebentar lagi.',
-                default => 'AI Help sedang bermasalah. Hubungi administrator bila terus terjadi.',
+                $response->status() === 429 || $response->status() === 529 => 'Bantuan sedang ramai. Coba lagi sebentar lagi.',
+                default => 'Bantuan sedang bermasalah. Hubungi administrator bila terus terjadi.',
             });
         }
 
@@ -145,6 +154,7 @@ class AiHelpAssistant
         $lines = [
             '# KONTEKS PENGGUNA (dari aplikasi)',
             'Tanggal hari ini: '.now()->translatedFormat('j F Y'),
+            'Nama Anda saat ini: '.self::personaName().' (Karjo untuk pagi/AM, Romlah untuk siang sampai malam/PM). Perkenalkan diri dengan nama ini bila pengguna menanyakannya atau menyapa.',
             'Level akun: '.$user->roleLabel(),
             'Gudang akun: '.($user->warehouse?->code ?? 'semua gudang'),
         ];

@@ -8,7 +8,7 @@ use Livewire\Component;
 
 class ContractBalances extends Component
 {
-    private const COLUMNS = ['contract', 'supplier', 'ordered_on', 'ordered_t', 'received_t', 'remaining_t', 'percent'];
+    private const COLUMNS = ['contract', 'supplier', 'warehouse', 'ordered_on', 'ordered_t', 'received_t', 'remaining_t', 'percent'];
 
     #[Reactive]
     public string $warehouse = 'all';
@@ -35,7 +35,7 @@ class ContractBalances extends Component
         }
 
         $this->sortBy = $column;
-        $this->sortDir = in_array($column, ['contract', 'supplier'], true) ? 'asc' : 'desc';
+        $this->sortDir = in_array($column, ['contract', 'supplier', 'warehouse'], true) ? 'asc' : 'desc';
     }
 
     public function render(DashboardData $data)

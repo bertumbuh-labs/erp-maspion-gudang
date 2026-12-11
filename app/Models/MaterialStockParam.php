@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\MovementClass;
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\TracksAuthor;
 use Database\Factories\MaterialStockParamFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class MaterialStockParam extends Model
 {
     /** @use HasFactory<MaterialStockParamFactory> */
-    use HasFactory, TracksAuthor;
+    use Audited, HasFactory, TracksAuthor;
 
     protected function casts(): array
     {

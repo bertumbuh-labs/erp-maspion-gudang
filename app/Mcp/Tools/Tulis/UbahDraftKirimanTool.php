@@ -39,7 +39,7 @@ class UbahDraftKirimanTool extends GudangTool
 
     private const MAX_PER_HOUR = 200;
 
-    private const HEADER_FIELDS = ['shipment_ref', 'container_no', 'bl_no', 'customs_aju_no', 'doc_date', 'etd_date', 'eta_date', 'arrival_date', 'notes'];
+    private const HEADER_FIELDS = ['shipment_ref', 'container_no', 'vessel_name', 'bl_no', 'customs_aju_no', 'doc_date', 'etd_date', 'eta_date', 'arrival_date', 'notes'];
 
     public function shouldRegister(): bool
     {
@@ -89,12 +89,13 @@ class UbahDraftKirimanTool extends GudangTool
             'url' => route('trx.shipments.edit', ['document' => $shipment->id]),
             'shipment_ref' => $shipment->shipment_ref,
             'container_no' => $shipment->container_no,
+            'vessel_name' => $shipment->vessel_name,
             'etd_date' => $shipment->etd_date?->toDateString(),
             'eta_date' => $shipment->eta_date?->toDateString(),
             'arrival_date' => $shipment->arrival_date?->toDateString(),
             'changes' => $result['changes'],
             'total_packing_list_kg' => round($totalKg, 3),
-            'next_step' => 'Minta pengguna membuka draft di ERP (menu Kiriman), mencocokkannya dengan dokumen sumber, lalu memfinalkan sendiri.',
+            'next_step' => 'Minta pengguna membuka draft di ERP (menu Kiriman), mencocokkannya dengan dokumen sumber, lalu memfinalkan sendiri. Kolom Baris PO di halaman ERP terisi otomatis dari baris PO yang tersimpan di tiap baris (sudah ditampilkan di daftar lines). Bila pengguna melihatnya kosong (tampil Pilih...), minta muat ulang halaman dengan Ctrl+Shift+R; jangan menyuruh mengisi manual dan jangan menyimpan ulang dari ERP sebelum kolom terisi.',
             'warnings' => $result['warnings'],
             'lines' => array_map(fn (array $line): array => [...array_diff_key($line, ['warehouse_id' => 0]), 'warehouse' => $warehouses[$line['warehouse_id']] ?? null], $result['lines']),
         ]);
@@ -124,6 +125,7 @@ class UbahDraftKirimanTool extends GudangTool
             'doc_no' => ['required', 'string', 'max:30'],
             'shipment_ref' => ['sometimes', 'required', 'string', 'max:40'],
             'container_no' => ['sometimes', 'nullable', 'string', 'max:20'],
+            'vessel_name' => ['sometimes', 'nullable', 'string', 'max:60'],
             'bl_no' => ['sometimes', 'nullable', 'string', 'max:40'],
             'customs_aju_no' => ['sometimes', 'nullable', 'string', 'max:40'],
             'doc_date' => ['sometimes', 'required', 'date_format:Y-m-d', 'after:2000-01-01', 'before:2100-01-01'],
@@ -312,6 +314,7 @@ class UbahDraftKirimanTool extends GudangTool
             'doc_no' => $schema->string()->description('Nomor draft kiriman, contoh "DRAFT-AB12CD34", dari hasil create_shipment_draft.')->required(),
             'shipment_ref' => $schema->string()->description('Referensi kiriman baru. Hanya bila berubah.'),
             'container_no' => $schema->string()->description('Nomor kontainer. String kosong untuk mengosongkan.'),
+            'vessel_name' => $schema->string()->description('Nama kapal (vessel). String kosong untuk mengosongkan.'),
             'bl_no' => $schema->string()->description('Nomor B/L. String kosong untuk mengosongkan.'),
             'customs_aju_no' => $schema->string()->description('Nomor aju bea cukai. String kosong untuk mengosongkan.'),
             'doc_date' => $schema->string()->description('Tanggal dokumen YYYY-MM-DD. Hanya bila berubah.'),

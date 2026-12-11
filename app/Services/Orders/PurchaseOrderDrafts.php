@@ -132,6 +132,10 @@ class PurchaseOrderDrafts
 
                 $current->fill($attributes);
 
+                if ($current->isLocked() && $current->isDirty()) {
+                    throw new StockException("Baris {$current->line_no} dikunci oleh super user atau administrator. Buka kuncinya di ERP sebelum mengubahnya.");
+                }
+
                 foreach ($current->getDirty() as $column => $value) {
                     $changes[] = "baris {$current->line_no} {$column}: ".($current->getOriginal($column) ?? '(kosong)').' → '.($value ?? '(kosong)');
                 }
@@ -141,6 +145,10 @@ class PurchaseOrderDrafts
             }
 
             foreach ($existing->except($kept) as $removed) {
+                if ($removed->isLocked()) {
+                    throw new StockException("Baris {$removed->line_no} dikunci oleh super user atau administrator, jadi tidak bisa dihapus. Buka kuncinya di ERP lebih dulu.");
+                }
+
                 $changes[] = "baris {$removed->line_no} dihapus";
                 $removed->delete();
             }
@@ -166,6 +174,10 @@ class PurchaseOrderDrafts
                 $this->assertEditableByClaude($locked);
 
                 $lines = $locked->lines()->get();
+
+                if ($lines->contains(fn ($line) => $line->isLocked())) {
+                    throw new StockException("Draft {$locked->doc_no} punya baris yang dikunci, jadi tidak bisa dihapus. Buka kunci barisnya di ERP lebih dulu.");
+                }
 
                 foreach ($lines as $line) {
                     $line->delete();

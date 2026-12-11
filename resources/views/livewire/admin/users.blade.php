@@ -39,9 +39,13 @@
                         </td>
                         <td>
                             <div class="flex flex-nowrap items-center justify-end gap-2">
-                                <x-icon-button icon="pencil" label="Edit {{ $user->name }}" wire:click="edit({{ $user->id }})" />
+                                @if ($canEditProfile($user))
+                                    <x-icon-button icon="pencil" label="Edit {{ $user->name }}" wire:click="edit({{ $user->id }})" />
+                                @else
+                                    <span class="type-small">Hanya administrator</span>
+                                @endif
 
-                                @unless ($user->is(auth()->user()))
+                                @if ($canManage($user) && ! $user->is(auth()->user()))
                                     <x-icon-button icon="key-round" label="Reset password {{ $user->name }}" wire:click="resetPassword({{ $user->id }})" confirm="Reset password {{ $user->name }}? Password lama tidak berlaku lagi." confirm-title="Reset password" confirm-label="Reset password" confirm-danger />
 
                                     @if ($user->is_active)
@@ -49,7 +53,7 @@
                                     @else
                                         <x-icon-button icon="user-check" label="Aktifkan {{ $user->name }}" wire:click="activate({{ $user->id }})" />
                                     @endif
-                                @endunless
+                                @endif
                             </div>
                         </td>
                     </tr>
@@ -84,7 +88,7 @@
                 @endforeach
             </x-select>
 
-            <x-select label="Gudang" name="warehouse_id" wire:model="warehouse_id" :error="$errors->first('warehouse_id')">
+            <x-select label="Gudang" name="warehouse_id" wire:model="warehouse_id" :disabled="$lockedWarehouse" :error="$errors->first('warehouse_id')">
                 <option value="">Semua gudang</option>
                 @foreach ($warehouses as $warehouse)
                     <option value="{{ $warehouse->id }}">{{ $warehouse->code }} · {{ $warehouse->name }}</option>

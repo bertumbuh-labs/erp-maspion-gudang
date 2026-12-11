@@ -281,3 +281,18 @@ it('ditandai sebagai tool tulis dan tidak ada tool tulis lain di luar folder Tul
         ->and($definition['annotations']['idempotentHint'])->toBeFalse()
         ->and(glob(app_path('Mcp/Tools/Tulis/*.php')))->toHaveCount(7);
 });
+
+it('menyimpan nama kapal bila ada dan membiarkannya kosong bila tidak', function () {
+    GudangServer::actingAs($this->superUser)
+        ->tool(BuatDraftKirimanTool::class, draftInput(['vessel_name' => '  EVER GIVEN  ']))
+        ->assertOk()
+        ->assertStructuredContent(fn ($json) => $json->where('vessel_name', 'EVER GIVEN')->etc());
+
+    GudangServer::actingAs($this->superUser)
+        ->tool(BuatDraftKirimanTool::class, draftInput(['shipment_ref' => 'INV-002']))
+        ->assertOk()
+        ->assertStructuredContent(fn ($json) => $json->where('vessel_name', null)->etc());
+
+    expect(Shipment::where('shipment_ref', 'INV-001')->value('vessel_name'))->toBe('EVER GIVEN')
+        ->and(Shipment::where('shipment_ref', 'INV-002')->value('vessel_name'))->toBeNull();
+});

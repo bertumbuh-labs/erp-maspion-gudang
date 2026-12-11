@@ -14,7 +14,7 @@
         x-bind:aria-expanded="open.toString()"
     >
         <x-icon name="message-circle" :size="20" />
-        AI Help
+        Bantuan
     </button>
 
     {{-- Panel di sisi kanan --}}
@@ -22,11 +22,11 @@
         x-show="open"
         x-cloak
         role="dialog"
-        aria-label="AI Help"
+        aria-label="Bantuan"
         class="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-rule bg-sheet shadow-overlay sm:w-[420px]"
     >
         <header class="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-rule px-4">
-            <h2 class="type-section-title">AI Help</h2>
+            <h2 class="type-section-title">Bantuan <span class="font-normal text-mill">· {{ $assistantName }}</span></h2>
             <div class="flex items-center gap-1">
                 @if ($messages !== [])
                     <x-button
@@ -41,7 +41,7 @@
                         Baru
                     </x-button>
                 @endif
-                <button type="button" class="flex size-10 items-center justify-center rounded-control text-mill" x-on:click="open = false" aria-label="Tutup AI Help">
+                <button type="button" class="flex size-10 items-center justify-center rounded-control text-mill" x-on:click="open = false" aria-label="Tutup Bantuan">
                     <x-icon name="x" :size="20" />
                 </button>
             </div>
@@ -50,8 +50,7 @@
         <div x-ref="log" class="flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
             @if ($messages === [])
                 <div wire:loading.remove wire:target="send">
-                    <p class="type-body">Halo, saya AI Help. Saya bisa menjelaskan alur aplikasi, arti pesan kesalahan, dan membantu menghitung berat bahan atau kebutuhan stok.</p>
-                    <p class="mt-2 type-small">Saya tidak bisa melihat data stok atau dokumen Anda. Untuk itu buka halaman Stok atau Kartu stok.</p>
+                    <p class="type-body">Halo, saya {{ $assistantName }}. Ada yang bingung? Tanya saja ya.</p>
 
                     <p class="mt-4 mb-2 type-body font-semibold">Contoh pertanyaan</p>
                     <ul class="space-y-2">
@@ -81,7 +80,7 @@
             {{-- Pertanyaan yang sedang dijawab --}}
             <div wire:loading.flex wire:target="send" class="hidden flex-col gap-3">
                 <div class="ml-8 rounded-panel bg-anodize-soft px-3 py-2 type-body whitespace-pre-line" x-text="$wire.question"></div>
-                <div class="mr-8 rounded-panel border border-rule bg-sheet px-3 py-2 type-small" role="status">AI Help sedang menjawab...</div>
+                <div class="mr-8 rounded-panel border border-rule bg-sheet px-3 py-2 type-small" role="status">{{ $assistantName }} sedang mengetik...</div>
             </div>
         </div>
 

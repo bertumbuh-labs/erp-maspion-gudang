@@ -18,9 +18,11 @@ class Arrivals extends Component
 
     public function render(DashboardData $data)
     {
-        $groups = collect($data->arrivals($this->warehouse))
-            ->groupBy(fn (array $row) => $row['date']->toDateString());
+        $rows = collect($data->arrivals($this->warehouse));
 
-        return view('livewire.dashboard.arrivals', ['groups' => $groups]);
+        return view('livewire.dashboard.arrivals', [
+            'overdue' => $rows->where('overdue', true)->values(),
+            'groups' => $rows->where('overdue', false)->groupBy(fn (array $row) => $row['date']->toDateString()),
+        ]);
     }
 }

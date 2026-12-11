@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\CastType;
 use App\Enums\MaterialForm;
 use App\Support\MaterialSpec;
 
@@ -28,6 +29,23 @@ it('membuat nama tampilan dengan koma desimal', function () {
         ->toBe('1,40 × 425 × 425 oval · 3003 H0');
 });
 
+it('menambahkan jenis cor di belakang kode untuk setiap bentuk bahan', function (MaterialForm $form, array $size, CastType $castType, string $expected) {
+    $code = MaterialSpec::code($form, $size['alloy'], $size['temper'], $size['t'], $size['d'] ?? null, $size['w'] ?? null, $size['l'] ?? null, $castType);
+
+    expect($code)->toBe($expected);
+})->with([
+    'circle CC' => [MaterialForm::Circle, ['alloy' => '1100', 'temper' => 'H0', 't' => 0.75, 'd' => 400.0], CastType::CC, '1100-H0-0.75x400-CC'],
+    'circle DC' => [MaterialForm::Circle, ['alloy' => '1100', 'temper' => 'H0', 't' => 0.75, 'd' => 400.0], CastType::DC, '1100-H0-0.75x400-DC'],
+    'rectangle DC' => [MaterialForm::Rectangle, ['alloy' => '3003', 'temper' => 'H0', 't' => 2.0, 'w' => 500.0, 'l' => 750.0], CastType::DC, '3003-H0-2.00x500x750-DC'],
+    'coil CC' => [MaterialForm::Coil, ['alloy' => '1100', 'temper' => 'H14', 't' => 0.5, 'w' => 110.0], CastType::CC, '1100-H14-0.50xW110-COIL-CC'],
+]);
+
+it('menambahkan jenis cor di belakang nama tampilan dan tidak mengubah nama bila jenis cor kosong', function () {
+    expect(MaterialSpec::displayName(MaterialForm::Circle, '1100', 'H0', 0.75, 400.0, castType: CastType::CC))->toBe('0,75 × 400 · 1100 H0 · CC')
+        ->and(MaterialSpec::displayName(MaterialForm::Circle, '1100', 'H0', 0.75, 400.0, castType: CastType::DC))->toBe('0,75 × 400 · 1100 H0 · DC')
+        ->and(MaterialSpec::displayName(MaterialForm::Circle, '1100', 'H0', 0.75, 400.0))->toBe('0,75 × 400 · 1100 H0');
+});
+
 it('menghitung berat circle 0,70 × 195 alloy 1100 mendekati 0,0564 kg', function () {
     expect(MaterialSpec::weightPerPiece(MaterialForm::Circle, 2.70, 0.70, 195.0))->toBe(0.0564)
         ->and(MaterialSpec::weightPerPiece(MaterialForm::Circle, 2.70, 0.50, 460.0))->toBe(0.2244);
@@ -41,4 +59,12 @@ it('menghitung berat rectangle dan tidak menghitung coil atau sheet', function (
 
 it('menghitung berat oval dengan luas elips seperti catatan gudang', function () {
     expect(MaterialSpec::weightPerPiece(MaterialForm::Oval, 2.70, 1.4, null, 425.0, 425.0))->toBe(0.5362);
+});
+
+it('menulis ukuran untuk dokumen keluar sesuai bentuk bahan', function () {
+    expect(MaterialSpec::size(MaterialForm::Circle, 0.4, 315.0))->toBe('0,40 x 315')
+        ->and(MaterialSpec::size(MaterialForm::Circle, 0.45, 385.5, decimal: '.'))->toBe('0.45 x 385.5')
+        ->and(MaterialSpec::size(MaterialForm::Rectangle, 0.5, null, 500.0, 750.0))->toBe('0,50 x 500 x 750')
+        ->and(MaterialSpec::size(MaterialForm::Coil, 0.5, null, 1250.0))->toBe('0,50 x 1250')
+        ->and(MaterialSpec::size(MaterialForm::Sheet, 0.5))->toBe('0,50');
 });

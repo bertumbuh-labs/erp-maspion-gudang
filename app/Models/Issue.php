@@ -88,7 +88,7 @@ class Issue extends Model implements MovesStock
             throw new StockException('Berat pemakaian harus lebih dari 0.');
         }
 
-        if ($this->division()->value('warehouse_id') !== $this->warehouse_id) {
+        if (! $this->division?->usesWarehouse($this->warehouse_id)) {
             throw new StockException('Divisi tidak termasuk gudang ini.');
         }
     }

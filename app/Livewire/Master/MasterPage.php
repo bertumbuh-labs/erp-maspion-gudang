@@ -14,8 +14,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Halaman master data bergaya daftar + dialog tambah/edit (docs 03 bagian 5).
  * Setiap master cukup mendefinisikan model, kolom daftar, dan field form.
  *
- * Field form: name, label, type (text|number|select|textarea|tags), rules, options, hint,
- * uppercase, step. Nilai form disimpan di array `$form`.
+ * Field form: name, label, type (text|number|select|textarea|tags|checkboxes), rules, options, hint,
+ * uppercase, step. Field `virtual` bukan kolom model: nilainya dibaca lewat virtualValue() dan
+ * disimpan lewat afterSave(). Nilai form disimpan di array `$form`.
  */
 abstract class MasterPage extends Component
 {
@@ -91,6 +92,23 @@ abstract class MasterPage extends Component
         return $data;
     }
 
+    /**
+     * Nilai awal field virtual saat dialog edit dibuka.
+     *
+     * @param  array<string, mixed>  $field
+     */
+    protected function virtualValue(Model $model, array $field): mixed
+    {
+        return [];
+    }
+
+    /**
+     * Simpan field virtual setelah model tersimpan.
+     *
+     * @param  array<string, mixed>  $virtual
+     */
+    protected function afterSave(Model $model, array $virtual): void {}
+
     public function create(): void
     {
         $this->authorizeAbility('master.create');
@@ -109,6 +127,12 @@ abstract class MasterPage extends Component
         $this->editingId = $model->getKey();
 
         foreach ($this->fields() as $field) {
+            if (! empty($field['virtual'])) {
+                $this->form[$field['name']] = $this->virtualValue($model, $field);
+
+                continue;
+            }
+
             $value = $model->{$field['name']};
             $value = $value instanceof \BackedEnum ? $value->value : $value;
 
@@ -137,9 +161,17 @@ abstract class MasterPage extends Component
         $this->validate($rules, [], $attributes);
 
         $data = [];
+        $virtual = [];
 
         foreach ($this->fields() as $field) {
             $value = $this->form[$field['name']] ?? null;
+
+            if (! empty($field['virtual'])) {
+                $virtual[$field['name']] = array_values((array) $value);
+
+                continue;
+            }
+
             $data[$field['name']] = match ($field['type'] ?? 'text') {
                 'tags' => collect(explode(',', (string) $value))->map(fn ($tag) => trim($tag))->filter()->values()->all(),
                 default => $value === '' ? null : $value,
@@ -149,10 +181,13 @@ abstract class MasterPage extends Component
         $data = $this->prepareForSave($data);
 
         if ($this->editingId) {
-            $this->newQuery()->findOrFail($this->editingId)->update($data);
+            $model = $this->newQuery()->findOrFail($this->editingId);
+            $model->update($data);
         } else {
-            $this->modelClass()::create($data);
+            $model = $this->modelClass()::create($data);
         }
+
+        $this->afterSave($model, $virtual);
 
         $this->closeDialog();
         $this->dispatch('toast', message: ucfirst($this->singular()).' disimpan.');
@@ -292,7 +327,7 @@ abstract class MasterPage extends Component
         $this->reset(['editingId', 'form']);
 
         foreach ($this->fields() as $field) {
-            $this->form[$field['name']] = $field['default'] ?? '';
+            $this->form[$field['name']] = $field['default'] ?? (($field['type'] ?? 'text') === 'checkboxes' ? [] : '');
         }
 
         $this->resetValidation();

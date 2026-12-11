@@ -132,7 +132,7 @@ Dokumen yang **mengubah stok**: Penerimaan, Pemakaian, Transfer, Konversi bahan,
 | **Sheet (lembar persegi) / rectangle** | Potongan persegi panjang ukuran tetap (mis. 2,00 × 500 × 750) |
 | **Alloy** | Jenis paduan aluminium: 1100, 3003, 5052, 6061. `3S` = 3003 dan `5S`/`5251` = 5052 (penamaan lama) |
 | **Temper** | Tingkat kekerasan: H0 (soft), H12, H14, H18, dan lain-lain |
-| **CC / DC** | Jenis cor (continuous cast / direct chill). Hanya atribut opsional, tidak membedakan bahan |
+| **CC / DC** | Jenis cor (continuous cast / direct chill). Membedakan bahan: CC dan DC dengan ukuran sama adalah dua bahan dengan stok terpisah, kodenya berakhiran `-CC` atau `-DC`. Bahan lama yang belum diketahui jenisnya dibiarkan kosong |
 | **/IMP dan /AL** | Bukan temper. Artinya asal bahan: impor / Alumindo. Bahan dengan spesifikasi sama tetap satu bahan |
 | **PO / kontrak** | Pesanan ke supplier. Satu PO punya banyak baris (per divisi dan bahan) |
 | **Kiriman / kontainer** | Pengiriman fisik dari supplier. Satu kiriman bisa berisi beberapa kontrak dan beberapa gudang tujuan |

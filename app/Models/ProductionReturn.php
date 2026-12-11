@@ -89,7 +89,7 @@ class ProductionReturn extends Model implements MovesStock
             throw new StockException('Berat retur harus lebih dari 0.');
         }
 
-        if ($this->division_id !== null && $this->division()->value('warehouse_id') !== $this->warehouse_id) {
+        if ($this->division_id !== null && ! $this->division?->usesWarehouse($this->warehouse_id)) {
             throw new StockException('Divisi tidak termasuk gudang ini.');
         }
     }

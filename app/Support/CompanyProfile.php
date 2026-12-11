@@ -2,8 +2,11 @@
 
 namespace App\Support;
 
+use App\Models\Setting;
+
 /**
- * Identitas perusahaan untuk dokumen keluar. Logo dipangkas dari ruang putih dan diberikan sebagai PNG,
+ * Identitas perusahaan untuk dokumen keluar. Nama, alamat, telepon, dan email diubah administrator di halaman Pengaturan
+ * (tabel `app_settings`), dan `config/erp.php` menjadi nilai bawaan bila belum diisi. Logo dipangkas dari ruang putih dan diberikan sebagai PNG,
  * karena dompdf dan Excel tidak membaca WebP.
  */
 final class CompanyProfile
@@ -12,22 +15,22 @@ final class CompanyProfile
 
     public static function name(): string
     {
-        return (string) config('erp.company.name');
+        return Setting::text('company_name', (string) config('erp.company.name'));
     }
 
     public static function address(): string
     {
-        return (string) config('erp.company.address');
+        return Setting::text('company_address', (string) config('erp.company.address'));
     }
 
     public static function phone(): string
     {
-        return (string) config('erp.company.phone');
+        return Setting::text('company_phone', (string) config('erp.company.phone'));
     }
 
     public static function email(): string
     {
-        return (string) config('erp.company.email');
+        return Setting::text('company_email', (string) config('erp.company.email'));
     }
 
     /**

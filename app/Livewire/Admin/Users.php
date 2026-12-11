@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Enums\Role;
+use App\Models\AuditLog;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\UserAccounts;
@@ -48,6 +49,12 @@ class Users extends Component
 
         $user = User::with('roles')->findOrFail($id);
 
+        if (! $this->accounts()->canEditProfile(auth()->user(), $user)) {
+            $this->toastError('Anda tidak berwenang mengubah akun ini.');
+
+            return;
+        }
+
         $this->resetForm();
         $this->editingId = $user->id;
         $this->name = $user->name;
@@ -71,6 +78,14 @@ class Users extends Component
         $validated['email'] = $validated['email'] === '' ? null : $validated['email'];
 
         if ($this->editingId === null) {
+            $allowed = array_map(fn (Role $role): string => $role->value, $this->accounts()->assignableRoles(auth()->user()));
+
+            if (! in_array($validated['role'], $allowed, true)) {
+                $this->addError('role', 'Anda hanya boleh membuat user dengan level User.');
+
+                return;
+            }
+
             $this->createUser($validated);
 
             return;
@@ -83,10 +98,16 @@ class Users extends Component
     {
         $this->authorizeManage();
 
-        $user = User::findOrFail($id);
+        $user = User::with('roles')->findOrFail($id);
 
         if ($user->is(auth()->user())) {
             $this->toastError('Gunakan menu Ganti password untuk akun Anda sendiri.');
+
+            return;
+        }
+
+        if (! $this->accounts()->canManage(auth()->user(), $user)) {
+            $this->toastError('Anda tidak berwenang mereset password akun ini.');
 
             return;
         }
@@ -106,7 +127,7 @@ class Users extends Component
     {
         $this->authorizeManage();
 
-        $user = User::findOrFail($id);
+        $user = User::with('roles')->findOrFail($id);
 
         if ($reason = $this->deactivationBlockedReason($user)) {
             $this->toastError($reason);
@@ -123,7 +144,14 @@ class Users extends Component
     {
         $this->authorizeManage();
 
-        $user = User::findOrFail($id);
+        $user = User::with('roles')->findOrFail($id);
+
+        if (! $this->accounts()->canManage(auth()->user(), $user)) {
+            $this->toastError('Anda tidak berwenang mengaktifkan akun ini.');
+
+            return;
+        }
+
         $user->forceFill(['is_active' => true])->save();
 
         $this->dispatch('toast', message: "{$user->name} diaktifkan.");
@@ -145,11 +173,22 @@ class Users extends Component
     {
         $this->authorizeManage();
 
+        $actor = auth()->user();
+        $editingSelf = $this->editingId !== null && $this->editingId === $actor->id;
+        $roles = $this->accounts()->assignableRoles($actor);
+
+        if ($editingSelf && ! in_array($actor->role(), $roles, true)) {
+            $roles = array_values(array_filter([$actor->role()]));
+        }
+
         return view('livewire.admin.users', [
             'users' => User::with(['roles', 'warehouse'])->orderBy('name')->get(),
             'warehouses' => Warehouse::where('is_active', true)->orderBy('code')->get(),
-            'roles' => Role::cases(),
-            'editingSelf' => $this->editingId !== null && $this->editingId === auth()->id(),
+            'roles' => $roles,
+            'editingSelf' => $editingSelf,
+            'lockedWarehouse' => $editingSelf && ! $actor->isAdministrator(),
+            'canManage' => fn (User $target): bool => $this->accounts()->canManage($actor, $target),
+            'canEditProfile' => fn (User $target): bool => $this->accounts()->canEditProfile($actor, $target),
         ]);
     }
 
@@ -171,8 +210,28 @@ class Users extends Component
      */
     private function updateUser(array $data): void
     {
+        $actor = auth()->user();
         $user = User::with('roles')->findOrFail($this->editingId);
         $currentRole = $user->role();
+
+        if (! $this->accounts()->canEditProfile($actor, $user)) {
+            $this->toastError('Anda tidak berwenang mengubah akun ini.');
+
+            return;
+        }
+
+        if (! $actor->isAdministrator()) {
+            if ($data['role'] !== $currentRole?->value) {
+                $this->addError('role', 'Hanya administrator yang bisa mengubah level user.');
+
+                return;
+            }
+
+            // Super user tidak boleh melonggarkan batas gudang akunnya sendiri.
+            if ($user->is($actor)) {
+                $data['warehouse_id'] = $user->warehouse_id;
+            }
+        }
 
         if ($currentRole !== null && $data['role'] !== $currentRole->value) {
             if ($user->is(auth()->user())) {
@@ -196,6 +255,10 @@ class Users extends Component
         ]);
         $user->syncRoles([$data['role']]);
 
+        if ($currentRole?->value !== $data['role']) {
+            AuditLog::record('update', $user, ['role' => $currentRole?->value], ['role' => $data['role']]);
+        }
+
         $this->closeDialog();
         $this->dispatch('toast', message: 'User disimpan.');
     }
@@ -204,6 +267,10 @@ class Users extends Component
     {
         if ($user->is(auth()->user())) {
             return 'Anda tidak bisa menonaktifkan akun sendiri.';
+        }
+
+        if (! $this->accounts()->canManage(auth()->user(), $user)) {
+            return 'Anda tidak berwenang menonaktifkan akun ini.';
         }
 
         if ($user->isAdministrator() && $user->is_active && $this->activeAdministratorCount() <= 1) {
@@ -227,6 +294,11 @@ class Users extends Component
     private function toastError(string $message): void
     {
         $this->dispatch('toast', message: $message, kind: 'error');
+    }
+
+    private function accounts(): UserAccounts
+    {
+        return app(UserAccounts::class);
     }
 
     private function authorizeManage(): void

@@ -39,7 +39,7 @@
         <div @class(['flex min-h-10 items-center justify-between gap-2 rounded-control border bg-sheet px-3 py-1', 'border-critical' => $error, 'border-rule' => ! $error])>
             <span class="min-w-0 type-body">
                 <span class="font-semibold">{{ $selected->display_name }}</span>
-                <span class="type-small">{{ $selected->code }}</span>
+                <span class="type-small">{{ $selected->code_without_cast_type }}</span>
             </span>
             @unless ($disabled)
                 <button type="button" wire:click="clear" class="-mr-2 flex size-8 shrink-0 items-center justify-center rounded-control text-mill" aria-label="Ganti bahan">
@@ -86,7 +86,7 @@
                             class="flex w-full flex-col items-start px-3 py-2 text-left type-body hover:bg-anodize-soft"
                         >
                             <span class="font-semibold">{{ $material->display_name }}</span>
-                            <span class="type-small">{{ $material->code }}</span>
+                            <span class="type-small">{{ $material->code_without_cast_type }}</span>
                         </button>
                     </li>
                 @empty

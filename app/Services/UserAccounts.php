@@ -49,7 +49,7 @@ class UserAccounts
     {
         $password = $this->makeTemporaryPassword();
 
-        $user = User::create([
+        $user = User::withoutAuditing(fn () => User::create([
             'name' => $data['name'],
             'username' => $data['username'],
             'email' => $data['email'],
@@ -57,7 +57,7 @@ class UserAccounts
             'password' => $password,
             'is_active' => true,
             'must_change_password' => true,
-        ]);
+        ]));
         $user->assignRole($data['role']);
 
         AuditLog::record('create', $user, null, [
@@ -69,6 +69,38 @@ class UserAccounts
         ]);
 
         return ['user' => $user, 'password' => $password];
+    }
+
+    /**
+     * Boleh mengubah data, mereset password, dan menonaktifkan atau mengaktifkan akun.
+     * Administrator boleh semuanya; super user hanya akun level user. Akun sendiri dihitung terpisah
+     * lewat canEditProfile().
+     */
+    public function canManage(User $actor, User $target): bool
+    {
+        if ($actor->isAdministrator()) {
+            return true;
+        }
+
+        return ! $actor->is($target) && $target->role() === Role::User;
+    }
+
+    /**
+     * Boleh membuka form edit: akun yang boleh dikelola, atau akun sendiri.
+     */
+    public function canEditProfile(User $actor, User $target): bool
+    {
+        return $actor->is($target) || $this->canManage($actor, $target);
+    }
+
+    /**
+     * Level yang boleh dipilih actor pada form. Super user hanya boleh membuat akun level user.
+     *
+     * @return list<Role>
+     */
+    public function assignableRoles(User $actor): array
+    {
+        return $actor->isAdministrator() ? Role::cases() : [Role::User];
     }
 
     public function makeTemporaryPassword(): string

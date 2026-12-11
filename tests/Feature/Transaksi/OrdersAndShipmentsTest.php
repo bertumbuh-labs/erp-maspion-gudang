@@ -3,6 +3,10 @@
 use App\Enums\DocumentStatus;
 use App\Enums\ReceiptSource;
 use App\Enums\Role;
+use App\Livewire\Transaksi\ReceiptForm;
+use App\Livewire\Transaksi\ReceiptIndex;
+use App\Livewire\Transaksi\ShipmentForm;
+use App\Livewire\Transaksi\ShipmentIndex;
 use App\Models\AppNotification;
 use App\Models\Division;
 use App\Models\Material;
@@ -15,6 +19,7 @@ use App\Models\Warehouse;
 use App\Services\Orders\OrderDocuments;
 use App\Support\StockException;
 use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
 
 beforeEach(function () {
     $this->aa = Warehouse::factory()->create(['code' => 'AA']);
@@ -195,4 +200,105 @@ it('tidak mengunci PO dan kiriman oleh kunci periode', function () {
     $this->orders->post($this->po, $this->user);
 
     expect($this->po->status)->toBe(DocumentStatus::Posted);
+});
+
+it('menampilkan baris PO yang sudah tersimpan di draft kiriman walau di luar 300 pilihan pertama', function () {
+    $filler = PurchaseOrder::create(['supplier_id' => $this->supplier->id, 'contract_no' => 'A-FILLER', 'doc_date' => '2026-08-01', 'currency' => 'USD']);
+    $now = now();
+
+    DB::table('trx_purchase_order_lines')->insert(collect(range(1, 320))->map(fn (int $number): array => [
+        'po_id' => $filler->id, 'line_no' => $number, 'division_id' => $this->divisionAa->id, 'material_id' => $this->material->id,
+        'ordered_kg' => 1000, 'created_at' => $now, 'updated_at' => $now,
+    ])->all());
+    $this->orders->post($filler, $this->superUser);
+
+    $last = PurchaseOrder::create(['supplier_id' => $this->supplier->id, 'contract_no' => 'Z-LAST', 'doc_date' => '2026-08-02', 'currency' => 'USD']);
+    $lastLine = $last->lines()->create(['line_no' => 1, 'division_id' => $this->divisionAa->id, 'material_id' => $this->material->id, 'ordered_kg' => 8000]);
+    $this->orders->post($last, $this->superUser);
+
+    $draft = Shipment::create(['supplier_id' => $this->supplier->id, 'shipment_ref' => 'INV-LAST', 'doc_date' => '2026-10-01']);
+    $draft->lines()->create(['po_line_id' => $lastLine->id, 'material_id' => $this->material->id, 'warehouse_id' => $this->aa->id, 'packing_list_kg' => 4000]);
+
+    $this->actingAs($this->superUser);
+
+    $form = Livewire::test(ShipmentForm::class, ['document' => $draft->id]);
+    $options = $form->instance()->poLineOptions();
+
+    expect($options)->toHaveKey($lastLine->id)
+        ->and($options[$lastLine->id])->toContain('Z-LAST #1')
+        ->and(count($options))->toBe(301)
+        ->and(array_key_first($options))->not->toBe($lastLine->id)
+        ->and(array_key_last($options))->toBe($lastLine->id);
+
+    $form->assertSet('lines.0.po_line_id', (string) $lastLine->id)->assertSee('Z-LAST #1');
+});
+
+it('menampilkan baris PO yang sudah tersimpan di draft penerimaan walau di luar 300 pilihan pertama', function () {
+    $filler = PurchaseOrder::create(['supplier_id' => $this->supplier->id, 'contract_no' => 'A-FILLER', 'doc_date' => '2026-08-01', 'currency' => 'USD']);
+    $now = now();
+
+    DB::table('trx_purchase_order_lines')->insert(collect(range(1, 320))->map(fn (int $number): array => [
+        'po_id' => $filler->id, 'line_no' => $number, 'division_id' => $this->divisionAa->id, 'material_id' => $this->material->id,
+        'ordered_kg' => 1000, 'created_at' => $now, 'updated_at' => $now,
+    ])->all());
+    $this->orders->post($filler, $this->superUser);
+
+    $last = PurchaseOrder::create(['supplier_id' => $this->supplier->id, 'contract_no' => 'Z-LAST', 'doc_date' => '2026-08-02', 'currency' => 'USD']);
+    $lastLine = $last->lines()->create(['line_no' => 1, 'division_id' => $this->divisionAa->id, 'material_id' => $this->material->id, 'ordered_kg' => 8000]);
+    $this->orders->post($last, $this->superUser);
+
+    $draft = Receipt::create(['warehouse_id' => $this->aa->id, 'doc_date' => '2026-11-01', 'source' => ReceiptSource::LocalSupplier, 'supplier_id' => $this->supplier->id]);
+    $draft->lines()->create(['material_id' => $this->material->id, 'po_line_id' => $lastLine->id, 'received_kg' => 4000, 'quality' => 'good']);
+
+    $this->actingAs($this->superUser);
+
+    $form = Livewire::test(ReceiptForm::class, ['document' => $draft->id]);
+    $options = $form->instance()->poLineOptions();
+
+    expect($options)->toHaveKey($lastLine->id)
+        ->and($options[$lastLine->id])->toContain('Z-LAST #1')
+        ->and(count($options))->toBe(301);
+
+    $form->assertSet('lines.0.po_line_id', (string) $lastLine->id)->assertSee('Z-LAST #1');
+});
+
+it('tetap menampilkan supplier dan gudang nonaktif yang sudah tersimpan di draft kiriman', function () {
+    $draft = Shipment::create(['supplier_id' => $this->supplier->id, 'shipment_ref' => 'INV-OLD', 'doc_date' => '2026-10-01']);
+    $draft->lines()->create(['po_line_id' => $this->aaLine->id, 'material_id' => $this->material->id, 'warehouse_id' => $this->aa->id, 'packing_list_kg' => 4000]);
+    $this->supplier->update(['is_active' => false]);
+    $this->aa->update(['is_active' => false]);
+
+    $this->actingAs($this->superUser);
+
+    $page = Livewire::test(ShipmentForm::class, ['document' => $draft->id]);
+
+    expect($page->instance()->supplierOptions())->toHaveKey($this->supplier->id)
+        ->and($page->instance()->warehouseOptions($page->instance()->lineIds('warehouse_id'), writableOnly: false))->toHaveKey($this->aa->id)
+        ->and($page->instance()->warehouseOptions(null, writableOnly: false))->not->toHaveKey($this->aa->id);
+});
+
+it('menampilkan tanggal tiba di daftar kiriman', function () {
+    $this->orders->post($this->po, $this->superUser);
+    $arrived = Shipment::create(['supplier_id' => $this->supplier->id, 'shipment_ref' => 'INV-TIBA', 'doc_date' => '2026-10-01', 'eta_date' => '2026-10-20', 'arrival_date' => '2026-10-22']);
+    $arrived->lines()->create(['po_line_id' => $this->aaLine->id, 'material_id' => $this->material->id, 'warehouse_id' => $this->aa->id, 'packing_list_kg' => 4000]);
+    $this->orders->post($arrived, $this->superUser);
+
+    $this->actingAs($this->superUser);
+
+    Livewire::test(ShipmentIndex::class)->assertSee('Tiba')->assertSee('22-10-2026')->assertSee('20-10-2026');
+});
+
+it('menampilkan kontainer, tanggal tiba, surat jalan, dan berat reject di daftar penerimaan', function () {
+    $this->orders->post($this->po, $this->superUser);
+    $shipment = Shipment::create(['supplier_id' => $this->supplier->id, 'shipment_ref' => 'INV-RCV', 'container_no' => 'TGBU1234567', 'doc_date' => '2026-10-01', 'arrival_date' => '2026-10-22']);
+    $shipment->lines()->create(['po_line_id' => $this->aaLine->id, 'material_id' => $this->material->id, 'warehouse_id' => $this->aa->id, 'packing_list_kg' => 4000]);
+    $this->orders->post($shipment, $this->superUser);
+
+    $receipt = Receipt::create(['warehouse_id' => $this->aa->id, 'doc_date' => '2026-10-25', 'source' => ReceiptSource::ImportShipment, 'supplier_id' => $this->supplier->id, 'shipment_id' => $shipment->id, 'delivery_note_no' => 'SJ-778']);
+    $receipt->lines()->create(['material_id' => $this->material->id, 'po_line_id' => $this->aaLine->id, 'received_kg' => 3500, 'quality' => 'good']);
+    $receipt->lines()->create(['material_id' => $this->material->id, 'po_line_id' => $this->aaLine->id, 'received_kg' => 250, 'quality' => 'reject']);
+
+    $this->actingAs($this->superUser);
+
+    Livewire::test(ReceiptIndex::class)->assertSee(['TGBU1234567', '22-10-2026', 'SJ-778', 'Reject']);
 });

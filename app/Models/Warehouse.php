@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Table('md_warehouses')]
@@ -32,9 +33,10 @@ class Warehouse extends Model
         return $this->hasMany(User::class);
     }
 
-    public function divisions(): HasMany
+    /** Divisi yang memakai gudang ini (banyak ke banyak). */
+    public function divisions(): BelongsToMany
     {
-        return $this->hasMany(Division::class);
+        return $this->belongsToMany(Division::class, 'md_division_warehouse')->withTimestamps();
     }
 
     public function stockParams(): HasMany

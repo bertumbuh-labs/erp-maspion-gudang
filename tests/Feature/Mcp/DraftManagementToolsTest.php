@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AdjustmentType;
 use App\Enums\Role;
 use App\Livewire\Transaksi\PurchaseOrderForm;
 use App\Mcp\Servers\GudangServer;
@@ -7,6 +8,7 @@ use App\Mcp\Tools\Tulis\BuatDraftKirimanTool;
 use App\Mcp\Tools\Tulis\BuatDraftOrderTool;
 use App\Mcp\Tools\Tulis\DaftarDraftTool;
 use App\Mcp\Tools\Tulis\HapusDraftTool;
+use App\Models\Adjustment;
 use App\Models\Alloy;
 use App\Models\AuditLog;
 use App\Models\Division;
@@ -18,6 +20,7 @@ use App\Models\Shipment;
 use App\Models\ShipmentLine;
 use App\Models\Supplier;
 use App\Models\Temper;
+use App\Models\Transfer;
 use App\Models\Warehouse;
 use App\Services\Orders\OrderDocuments;
 use Illuminate\Support\Facades\RateLimiter;
@@ -40,8 +43,8 @@ beforeEach(function () {
     $this->admin = administrator();
     $this->superUser = userWithRole(Role::SuperUser);
 
-    $aa = Warehouse::factory()->create(['code' => 'AA']);
-    $this->divisionAa = Division::factory()->create(['code' => 'AA-LOCAL', 'name' => 'AA Local', 'warehouse_id' => $aa->id]);
+    $this->aa = Warehouse::factory()->create(['code' => 'AA']);
+    $this->divisionAa = Division::factory()->create(['code' => 'AA-LOCAL', 'name' => 'AA Local', 'warehouse_id' => $this->aa->id]);
 
     $alloy = Alloy::factory()->create(['code' => '1100', 'density' => 2.70]);
     $soft = Temper::factory()->create(['code' => 'H0']);
@@ -93,9 +96,9 @@ it('list_my_drafts mendaftar draft order dan kiriman buatan Claude dengan nomor 
         ->tool(DaftarDraftTool::class, [])
         ->assertOk()
         ->assertStructuredContent(fn ($json) => $json
-            ->where('total_drafts', 2)
-            ->has('drafts', 2)
-            ->has('drafts.0', fn ($draft) => $draft
+            ->where('total_documents', 2)
+            ->has('documents', 2)
+            ->has('documents.0', fn ($draft) => $draft
                 ->whereType('doc_no', 'string')
                 ->whereType('url', 'string')
                 ->whereType('created_by', 'string')
@@ -107,15 +110,15 @@ it('list_my_drafts mendaftar draft order dan kiriman buatan Claude dengan nomor 
 it('list_my_drafts menyaring jenis dan menghitung jumlah baris serta beratnya', function () {
     GudangServer::actingAs($this->admin)
         ->tool(DaftarDraftTool::class, ['type' => 'purchase_order'])
-        ->assertStructuredContentPath('total_drafts', 1)
-        ->assertStructuredContentPath('drafts.0.type', 'purchase_order')
-        ->assertStructuredContentPath('drafts.0.total_kg', 12000)
-        ->assertStructuredContentPath('drafts.0.lines', 1);
+        ->assertStructuredContentPath('total_documents', 1)
+        ->assertStructuredContentPath('documents.0.type', 'purchase_order')
+        ->assertStructuredContentPath('documents.0.total_kg', 12000)
+        ->assertStructuredContentPath('documents.0.lines', 1);
 
     GudangServer::actingAs($this->admin)
         ->tool(DaftarDraftTool::class, ['type' => 'shipment'])
-        ->assertStructuredContentPath('total_drafts', 1)
-        ->assertStructuredContentPath('drafts.0.total_kg', 9000);
+        ->assertStructuredContentPath('total_documents', 1)
+        ->assertStructuredContentPath('documents.0.total_kg', 9000);
 
     GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['type' => 'kapal'])->assertHasErrors(["Jenis 'kapal' tidak dikenal"]);
 });
@@ -128,8 +131,150 @@ it('list_my_drafts tidak menampilkan draft yang sudah disimpan manusia, buatan m
 
     GudangServer::actingAs($this->admin)
         ->tool(DaftarDraftTool::class, [])
-        ->assertStructuredContentPath('total_drafts', 0)
+        ->assertStructuredContentPath('total_documents', 0)
         ->assertSee('Tidak ada draft buatan Claude');
+});
+
+it('list_my_drafts dengan scope all juga menampilkan draft buatan manusia dan yang sudah disimpan manusia', function () {
+    saveOrderAsHuman($this);
+
+    $manual = PurchaseOrder::create(['supplier_id' => $this->yoto->id, 'contract_no' => 'MANUAL-1', 'doc_date' => '2026-10-02', 'currency' => 'USD']);
+    $manual->lines()->create(['line_no' => 1, 'division_id' => $this->divisionAa->id, 'material_id' => $this->soft->id, 'ordered_kg' => 4000]);
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['scope' => 'all'])
+        ->assertOk()
+        ->assertStructuredContentPath('total_documents', 3)
+        ->assertStructuredContentPath('scope', 'all')
+        ->assertSee([$this->order->doc_no, $manual->doc_no, $this->shipment->doc_no, 'MANUAL-1', '1 di antaranya masih bisa diubah Claude']);
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['scope' => 'all', 'type' => 'purchase_order'])
+        ->assertStructuredContent(fn ($json) => $json
+            ->has('documents', 2, fn ($draft) => $draft->where('origin', 'manual')->where('editable_by_claude', false)->etc())
+            ->etc());
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['scope' => 'all', 'type' => 'shipment'])
+        ->assertStructuredContent(fn ($json) => $json
+            ->has('documents', 1, fn ($draft) => $draft->where('origin', 'claude')->where('editable_by_claude', true)->etc())
+            ->etc());
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['scope' => 'semua'])->assertHasErrors(["Cakupan 'semua' tidak dikenal"]);
+});
+
+function stockDocuments(object $test): array
+{
+    $a3 = Warehouse::factory()->create(['code' => 'A3']);
+
+    $receipt = draftReceipt($test->aa, $test->soft, 500, '2026-12-01');
+    $receipt->update(['delivery_note_no' => 'SJ-77', 'notes' => 'Truk lokal']);
+
+    $issue = draftIssue($test->aa, $test->divisionAa, $test->soft, 120, '2026-12-02');
+
+    $transfer = Transfer::create(['from_warehouse_id' => $test->aa->id, 'to_warehouse_id' => $a3->id, 'doc_date' => '2026-12-03']);
+    $transfer->lines()->create(['material_id' => $test->soft->id, 'qty_kg' => 300, 'stock_status' => 'good']);
+
+    $adjustment = Adjustment::create(['warehouse_id' => $test->aa->id, 'doc_date' => '2026-12-04', 'type' => AdjustmentType::StockCount]);
+    $adjustment->lines()->create(['material_id' => $test->soft->id, 'stock_status' => 'good', 'system_kg' => 100, 'counted_kg' => 90, 'adjust_kg' => -10, 'reason' => 'Hitung ulang']);
+
+    return compact('receipt', 'issue', 'transfer', 'adjustment');
+}
+
+it('list_my_drafts dengan scope all menampilkan penerimaan, pengeluaran, transfer, dan penyesuaian yang hanya bisa dibaca', function () {
+    $documents = stockDocuments($this);
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, [])
+        ->assertStructuredContentPath('total_documents', 2);
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['type' => 'receipt'])
+        ->assertStructuredContentPath('total_documents', 0)
+        ->assertSee('Claude hanya membuat draft order dan kiriman');
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['scope' => 'all'])
+        ->assertOk()
+        ->assertStructuredContentPath('total_documents', 6)
+        ->assertSee([$documents['receipt']->doc_no, $documents['issue']->doc_no, $documents['transfer']->doc_no, $documents['adjustment']->doc_no, 'SJ-77', 'AA → A3', 'stock_count']);
+
+    foreach ([['receipt', 'trx.receipts.edit', 500], ['issue', 'trx.issues.edit', 120], ['transfer', 'trx.transfers.edit', 300]] as [$type, $route, $kg]) {
+        GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['scope' => 'all', 'type' => $type])
+            ->assertStructuredContentPath('total_documents', 1)
+            ->assertStructuredContentPath('documents.0.type', $type)
+            ->assertStructuredContentPath('documents.0.total_kg', $kg)
+            ->assertStructuredContentPath('documents.0.origin', 'manual')
+            ->assertStructuredContentPath('documents.0.editable_by_claude', false)
+            ->assertSee(route($route, ['document' => $documents[$type]->id]));
+    }
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['scope' => 'all', 'type' => 'adjustment'])
+        ->assertStructuredContentPath('documents.0.total_kg', null)
+        ->assertStructuredContentPath('documents.0.warehouse', 'AA');
+});
+
+it('list_my_drafts menyaring status dokumen final dan batal dengan scope all', function () {
+    $documents = stockDocuments($this);
+    stockPoster()->post($documents['receipt'], $this->admin);
+    $postedNo = $documents['receipt']->fresh()->doc_no;
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['scope' => 'all', 'type' => 'receipt'])
+        ->assertStructuredContentPath('total_documents', 0);
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['scope' => 'all', 'type' => 'receipt', 'status' => 'posted'])
+        ->assertStructuredContentPath('total_documents', 1)
+        ->assertStructuredContentPath('documents.0.status', 'posted')
+        ->assertStructuredContentPath('documents.0.doc_no', $postedNo);
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['scope' => 'all', 'type' => 'receipt', 'status' => 'void'])
+        ->assertStructuredContentPath('total_documents', 0);
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['scope' => 'all', 'status' => 'all'])
+        ->assertStructuredContentPath('total_documents', 7);
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['scope' => 'all', 'status' => 'batal'])->assertHasErrors(["Status 'batal' tidak dikenal"]);
+});
+
+it('list_my_drafts dengan doc_no menampilkan penerimaan, pengeluaran, transfer, dan penyesuaian lengkap', function () {
+    $documents = stockDocuments($this);
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['doc_no' => $documents['receipt']->doc_no])
+        ->assertOk()
+        ->assertStructuredContentPath('type', 'receipt')
+        ->assertStructuredContentPath('editable_by_claude', false)
+        ->assertStructuredContentPath('warehouse', 'AA')
+        ->assertStructuredContentPath('delivery_note_no', 'SJ-77')
+        ->assertStructuredContentPath('notes', 'Truk lokal')
+        ->assertStructuredContentPath('total_received_kg', 500)
+        ->assertStructuredContentPath('lines.0.received_kg', 500)
+        ->assertStructuredContentPath('lines.0.quality', 'good')
+        ->assertSee('hanya bisa dibaca lewat Claude');
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['doc_no' => $documents['issue']->doc_no])
+        ->assertStructuredContentPath('type', 'issue')
+        ->assertStructuredContentPath('division', 'AA-LOCAL')
+        ->assertStructuredContentPath('total_issued_kg', 120)
+        ->assertStructuredContentPath('lines.0.issued_kg', 120);
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['doc_no' => $documents['transfer']->doc_no])
+        ->assertStructuredContentPath('type', 'transfer')
+        ->assertStructuredContentPath('from_warehouse', 'AA')
+        ->assertStructuredContentPath('to_warehouse', 'A3')
+        ->assertStructuredContentPath('lines.0.qty_kg', 300)
+        ->assertStructuredContentPath('lines.0.stock_status', 'good');
+
+    GudangServer::actingAs($this->admin)->tool(DaftarDraftTool::class, ['doc_no' => $documents['adjustment']->doc_no])
+        ->assertStructuredContentPath('type', 'adjustment')
+        ->assertStructuredContentPath('adjustment_type', 'stock_count')
+        ->assertStructuredContentPath('lines.0.system_kg', 100)
+        ->assertStructuredContentPath('lines.0.counted_kg', 90)
+        ->assertStructuredContentPath('lines.0.adjust_kg', -10)
+        ->assertStructuredContentPath('lines.0.reason', 'Hitung ulang');
+});
+
+it('delete_draft menolak penerimaan dan dokumen stok lain karena bukan dokumen Claude', function () {
+    $documents = stockDocuments($this);
+
+    foreach (['receipt', 'issue', 'transfer', 'adjustment'] as $type) {
+        GudangServer::actingAs($this->admin)->tool(HapusDraftTool::class, ['doc_no' => $documents[$type]->doc_no])->assertHasErrors(['tidak ditemukan']);
+    }
+
+    expect($documents['receipt']->fresh())->not->toBeNull();
 });
 
 it('list_my_drafts dengan doc_no menampilkan order lengkap dan bisa tidaknya diubah Claude', function () {

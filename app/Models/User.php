@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Role;
 use App\Enums\WeightUnit;
+use App\Models\Concerns\Audited;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -23,13 +24,23 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable implements OAuthenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, HasRoles, Notifiable;
+    use Audited, HasApiTokens, HasFactory, HasRoles, Notifiable;
 
     /**
      * Permission dan role hanya ada di guard web. Tanpa ini, request token OAuth (guard api)
      * mencari permission di guard api dan selalu gagal.
      */
     protected string $guard_name = 'web';
+
+    /**
+     * Preferensi tampilan dan penanda login bukan perubahan akun, jadi tidak masuk log audit.
+     *
+     * @return list<string>
+     */
+    protected function auditIgnoredAttributes(): array
+    {
+        return ['remember_token', 'weight_unit', 'last_login_at', 'last_login_ip'];
+    }
 
     protected function casts(): array
     {

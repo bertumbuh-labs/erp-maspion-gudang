@@ -7,19 +7,22 @@
                 <tr>
                     <th scope="col">Bahan</th>
                     <th scope="col">Gudang</th>
-                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Packing list (kg)') }}</th>
-                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Diterima (kg)') }}</th>
+                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightRowLabel('Packing list (kg)') }}</th>
+                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightRowLabel('Diterima (kg)') }}</th>
                     <th scope="col">Status</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach ($extra['lines'] as $line)
-                    @php $received = $line->receivedKg(); @endphp
+                    @php
+                        $received = $line->receivedKg();
+                        $perPiece = $line->material->weight_per_piece_kg === null ? null : (float) $line->material->weight_per_piece_kg;
+                    @endphp
                     <tr wire:key="shl-{{ $line->id }}">
                         <td>{{ $line->material->display_name }}</td>
                         <td>{{ $line->warehouse->code }}</td>
-                        <td class="num text-right">{{ \App\Support\Fmt::weightNumber((float) $line->packing_list_kg) }}</td>
-                        <td class="num text-right">{{ \App\Support\Fmt::weightNumber($received) }}</td>
+                        <td class="num text-right">{{ \App\Support\Fmt::weightRowNumber((float) $line->packing_list_kg, $perPiece) }}</td>
+                        <td class="num text-right">{{ \App\Support\Fmt::weightRowNumber($received, $perPiece) }}</td>
                         <td>
                             @if ($line->isFullyReceived())
                                 <x-status level="ok">Diterima</x-status>

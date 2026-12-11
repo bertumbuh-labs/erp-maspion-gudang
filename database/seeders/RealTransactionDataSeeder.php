@@ -424,7 +424,7 @@ class RealTransactionDataSeeder extends Seeder
 
         $spec = isset($this->masterRows[$key]) ? $this->specFromMasterRow($this->masterRows[$key]) : $this->specFromKey($key);
 
-        $existing = Material::findDuplicate($spec);
+        $existing = Material::findBySize($spec);
 
         if ($existing !== null) {
             return $existing;
@@ -453,7 +453,7 @@ class RealTransactionDataSeeder extends Seeder
             'length_mm' => null,
         ];
 
-        return Material::findDuplicate($spec) ?? Material::create([
+        return Material::findBySize($spec) ?? Material::create([
             ...$spec,
             'is_active' => false,
             'notes' => 'PLACEHOLDER: ukuran kontrak Ningbo Jinyi belum diketahui (PI belum berbentuk Excel). Ganti baris PO dengan bahan yang benar setelah PI dirinci.',

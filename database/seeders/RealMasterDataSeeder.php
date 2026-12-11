@@ -120,7 +120,7 @@ class RealMasterDataSeeder extends Seeder
                 'length_mm' => $this->nullable($row['length_mm']),
             ];
 
-            $existing = Material::findDuplicate($data);
+            $existing = Material::findBySize($data);
 
             if ($existing !== null) {
                 $this->mergeSourceRow($existing, $row);

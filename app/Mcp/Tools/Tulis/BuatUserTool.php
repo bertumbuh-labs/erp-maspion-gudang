@@ -28,8 +28,6 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[Description('Membuat akun user ERP baru. Hanya untuk administrator, dan hanya role user atau super_user. Hasilnya password sementara yang tampil sekali: sampaikan langsung ke yang bersangkutan, yang wajib menggantinya saat login pertama. Pastikan nama, username, dan role sudah jelas dari pengguna sebelum memanggil.')]
 class BuatUserTool extends Tool
 {
-    public const PERMISSION = 'user.manage';
-
     /** Role yang boleh dibuat lewat Claude. Administrator hanya dibuat dari halaman Kelola user. */
     public const ALLOWED_ROLES = [Role::User, Role::SuperUser];
 
@@ -37,17 +35,19 @@ class BuatUserTool extends Tool
 
     /**
      * Tool disembunyikan dari pengguna selain administrator; handle() tetap memeriksa ulang.
+     * Sengaja memeriksa level administrator, bukan user.manage, karena super user juga memegang
+     * user.manage (terbatas pada akun level user di halaman Kelola user).
      */
     public function shouldRegister(): bool
     {
-        return auth()->user()?->can(self::PERMISSION) === true;
+        return auth()->user()?->isAdministrator() === true;
     }
 
     public function handle(Request $request, UserAccounts $accounts): Response|ResponseFactory
     {
         $actor = $request->user();
 
-        if ($actor?->can(self::PERMISSION) !== true) {
+        if ($actor?->isAdministrator() !== true) {
             return Response::error('create_user hanya untuk administrator.');
         }
 

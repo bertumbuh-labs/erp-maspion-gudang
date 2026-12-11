@@ -4,6 +4,11 @@
 
 @source '../../storage/framework/views/*.php';
 
+/* Koma desimal dan angka di belakangnya (lihat resources/js/decimal-highlight.js). */
+::highlight(decimal-part) {
+    color: var(--decimal);
+}
+
 @layer base {
     html {
         font-family: var(--font-sans);
@@ -16,7 +21,8 @@
     }
 
     body {
-        min-height: 100dvh;
+        /* Tinggi layar dibagi zoom halaman (lihat pageZoom di app.js), supaya tidak melebihi layar. */
+        min-height: calc(100dvh / var(--page-zoom, 1));
         overflow-wrap: anywhere;
     }
 
@@ -85,7 +91,10 @@
 
 /* Tabel (docs 02 bagian 7): header lengket, baris 44 px, angka rata kanan */
 @layer components {
+    /* Body memecah kata di mana saja (overflow-wrap: anywhere). Di tabel itu membuat kolom
+       menyempit sampai kata terpotong per huruf. Kata utuh dulu, lalu tabel digulir ke samping. */
     .data-table {
+        overflow-wrap: normal;
         width: 100%;
         border-collapse: separate;
         border-spacing: 0;
@@ -133,6 +142,21 @@
         text-align: right;
         font-variant-numeric: tabular-nums;
     }
+}
+
+/* Garis hitung mundur di bawah toast: menyusut sampai notifikasi hilang. */
+@keyframes toast-progress {
+    from {
+        width: 100%;
+    }
+
+    to {
+        width: 0;
+    }
+}
+
+.toast-progress {
+    animation: toast-progress linear forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

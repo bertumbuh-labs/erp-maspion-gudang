@@ -34,7 +34,8 @@
 | Alasan wajib diisi untuk koreksi dan afalan. | Alasan kosong di baris | Isi **Alasan** tiap baris |
 | Gudang ini sudah punya saldo awal yang final. | Saldo awal hanya satu kali per gudang | Pakai Opname atau Koreksi |
 | Saldo awal hanya boleh difinalkan sebelum ada gerakan stok lain di gudang ini. | Sudah ada transaksi stok | Pakai Opname/Koreksi |
-| Bahan ini sudah ada: {nama} ({kode}). | Bahan dengan spesifikasi sama sudah ada | Pakai bahan yang ada |
+| Bahan ini sudah ada: {nama} ({kode}). | Bahan dengan spesifikasi dan jenis cor yang sama sudah ada | Pakai bahan yang ada |
+| Sudah ada bahan yang sama tanpa jenis cor: {nama} ({kode}). | Bahan lama dengan ukuran sama belum punya jenis cor | Buka bahan lama itu, isi jenis cornya, jangan buat bahan baru |
 | Sudah dipakai, tidak bisa dihapus. Nonaktifkan saja. | Master sudah dipakai transaksi | Klik **Nonaktifkan** |
 | Parameter untuk gudang ini sudah ada. Edit yang lama. | Parameter stok ganda | Edit parameter yang ada |
 | Data yang sama sudah ada. Periksa nomor atau referensinya. | No. kontrak / referensi kiriman kembar untuk supplier itu | Ubah nomornya atau buka dokumen yang sudah ada |
@@ -107,7 +108,7 @@ Bila muncul halaman **403** (akses ditolak), akun Anda tidak punya hak untuk hal
 
 Arahkan pengguna ke administrator / pemilik sistem untuk:
 
-- Angka stok, nomor dokumen, atau transaksi tertentu (AI Help tidak bisa membaca data langsung).
+- Angka stok, nomor dokumen, atau transaksi tertentu (Bantuan tidak bisa membaca data langsung).
 - Membuka kembali periode terkunci, reset password, mengubah level atau gudang user.
 - Perubahan aturan (toleransi selisih timbang, lead time default, faktor waspada), data awal, atau impor data.
 - Laporan khusus, harga, pembayaran, bea cukai, dan hal di luar gudang bahan.

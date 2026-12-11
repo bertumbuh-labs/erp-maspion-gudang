@@ -3,6 +3,7 @@
     $columns = [
         ['key' => 'contract', 'label' => 'Kontrak', 'num' => false],
         ['key' => 'supplier', 'label' => 'Supplier', 'num' => false],
+        ['key' => 'warehouse', 'label' => 'Gudang', 'num' => false],
         ['key' => 'ordered_on', 'label' => 'Tanggal order', 'num' => false],
         ['key' => 'ordered_t', 'label' => 'Order (t)', 'num' => true],
         ['key' => 'received_t', 'label' => 'Diterima (t)', 'num' => true],
@@ -46,9 +47,10 @@
                 </thead>
                 <tbody>
                     @foreach ($rows as $row)
-                        <tr wire:key="contract-{{ $row['contract'] }}">
+                        <tr wire:key="contract-{{ $row['contract'] }}-{{ $row['warehouse'] }}">
                             <td class="whitespace-nowrap">{{ $row['contract'] }}</td>
                             <td>{{ $row['supplier'] }}</td>
+                            <td>{{ $row['warehouse'] }}</td>
                             <td class="whitespace-nowrap tabular-nums">{{ Fmt::date($row['ordered_on']) }}</td>
                             <td class="num">{{ Fmt::number($row['ordered_t']) }}</td>
                             <td class="num">{{ Fmt::number($row['received_t']) }}</td>

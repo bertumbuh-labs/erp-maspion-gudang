@@ -4,6 +4,7 @@ namespace App\Livewire\Transaksi;
 
 use App\Enums\DocumentStatus;
 use App\Enums\WeightUnit;
+use App\Livewire\Concerns\HandlesPieceWeights;
 use App\Livewire\Concerns\HandlesWeightUnit;
 use App\Models\Division;
 use App\Models\Material;
@@ -48,6 +49,7 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 abstract class DocumentForm extends Component
 {
+    use HandlesPieceWeights;
     use HandlesWeightUnit;
 
     #[Locked]
@@ -103,10 +105,58 @@ abstract class DocumentForm extends Component
         return null;
     }
 
+    /** Peringatan per baris yang tidak menghalangi penyimpanan (misalnya bahan di luar BOM), atau null. */
+    protected function lineWarning(array $line, int $index): ?string
+    {
+        return null;
+    }
+
     protected function hasLineInfo(): bool
     {
         return false;
     }
+
+    /** Header hanya bisa diubah bila true. Dokumen yang header-nya terkunci tetap bisa disimpan barisnya. */
+    protected function canEditHeader(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Id baris tersimpan yang terkunci untuk user ini (misalnya baris milik gudang lain).
+     * Baris terkunci tidak diubah dan tidak dihapus oleh penyimpanan, apa pun yang dikirim browser.
+     *
+     * @return list<int>
+     */
+    protected function lockedLineIds(): array
+    {
+        return [];
+    }
+
+    /**
+     * Keterangan (tooltip) tiap baris terkunci, kunci = id baris.
+     *
+     * @return array<int, string>
+     */
+    protected function lockedLineNotes(): array
+    {
+        return array_fill_keys($this->lockedLineIds(), 'Baris gudang lain, terkunci. Hanya bisa diubah user gudangnya');
+    }
+
+    /** Kalimat penjelasan di bawah tabel baris bila ada baris terkunci, atau null. */
+    protected function lockedLinesFootnote(): ?string
+    {
+        return 'Baris bergembok milik gudang lain. Hanya user gudang itu, user tanpa gudang, atau Super User yang bisa mengubahnya.';
+    }
+
+    /** Tombol kunci atau buka kunci per baris tampil bila true. */
+    protected function canToggleLineLock(): bool
+    {
+        return false;
+    }
+
+    /** Pemeriksaan sebelum draft dihapus, dilempar sebagai StockException. */
+    protected function assertDiscardable(Model $document): void {}
 
     /** Nama view tambahan di bawah baris (misalnya tutup sisa order), atau null. */
     protected function extraView(): ?string
@@ -169,13 +219,26 @@ abstract class DocumentForm extends Component
     public function updatedHeader(mixed $value, string $key): void
     {
         $this->headerChanged($key);
+
+        $this->refreshHeaderWeightsAfterMaterialChange();
     }
 
-    public function updatedLines(mixed $value, string $key): void
+    /**
+     * Livewire mengirim $key kosong bila seluruh daftar baris (atau satu baris utuh) yang diganti,
+     * bukan satu kolom. Dalam kasus itu tidak ada kolom yang bisa dipicu, jadi struktur barisnya
+     * saja dirapikan supaya tabel tetap bisa ditampilkan dan disimpan.
+     */
+    public function updatedLines(mixed $value, ?string $key = null): void
     {
-        [$index, $field] = array_pad(explode('.', $key, 2), 2, null);
+        [$index, $field] = array_pad(explode('.', (string) $key, 2), 2, null);
 
-        if (! ctype_digit((string) $index) || $field === null || ! isset($this->lines[(int) $index])) {
+        if ($key === null || $field === null) {
+            $this->normalizeLines();
+
+            return;
+        }
+
+        if (! ctype_digit((string) $index) || ! isset($this->lines[(int) $index])) {
             return;
         }
 
@@ -190,7 +253,48 @@ abstract class DocumentForm extends Component
             $this->suggestWeight($index, $weight);
         }
 
+        $this->syncPiecesFromWeight($index, $field);
+
         $this->lineChanged($index, $field);
+
+        $this->refreshWeightsAfterMaterialChange($index);
+    }
+
+    /**
+     * Saat user memilih lembar, kolom berat sudah berisi jumlah lembar. Kolom "Lembar" terpisah
+     * disembunyikan supaya tidak ada dua isian lembar. Nilainya tetap ikut tersimpan lewat syncPiecesFromWeight().
+     *
+     * @param  list<array<string, mixed>>  $fields
+     * @return list<array<string, mixed>>
+     */
+    private function withoutDuplicatePiecesField(array $fields): array
+    {
+        if (! $this->unit()->isPieces() || ! collect($fields)->contains(fn (array $field) => $this->isWeightField($field))) {
+            return $fields;
+        }
+
+        return array_values(array_filter($fields, fn (array $field) => $field['name'] !== 'pieces'));
+    }
+
+    /**
+     * Saat berat diisi dalam lembar, kolom Lembar (bila form punya) ikut terisi dengan jumlah yang sama.
+     */
+    private function syncPiecesFromWeight(int $index, string $changed): void
+    {
+        $line = $this->lines[$index];
+        $field = collect($this->lineFields())->firstWhere('name', $changed);
+
+        if (
+            $field === null
+            || ! $this->isWeightField($field)
+            || ! array_key_exists('pieces', $line)
+            || ! $this->effectiveUnit($this->unit(), $field, $line, true)->isPieces()
+            || ! ctype_digit(trim((string) $line[$changed]))
+        ) {
+            return;
+        }
+
+        $this->lines[$index]['pieces'] = (string) (int) trim((string) $line[$changed]);
     }
 
     public function addLine(): void
@@ -203,6 +307,7 @@ abstract class DocumentForm extends Component
     public function removeLine(int $index): void
     {
         abort_unless($this->canEdit(), 403);
+        abort_if($this->isLineLocked($this->lines[$index] ?? []), 403);
 
         unset($this->lines[$index]);
         $this->lines = array_values($this->lines);
@@ -281,6 +386,7 @@ abstract class DocumentForm extends Component
             }
 
             $this->assertWriteAccess($document);
+            $this->assertDiscardable($document);
 
             DB::transaction(fn () => $document->delete());
 
@@ -292,22 +398,31 @@ abstract class DocumentForm extends Component
     public function render()
     {
         $headerFields = $this->visibleFields($this->headerFields(), $this->header);
-        $lineFields = $this->visibleFields($this->lineFields(), $this->header);
+        $lineFields = $this->withoutDuplicatePiecesField($this->visibleFields($this->lineFields(), $this->header));
+        $lineFields = array_values(array_filter($lineFields, fn (array $field): bool => ! ($field['hideInForm'] ?? false)));
 
         $info = [];
+        $warnings = [];
 
         if ($this->hasLineInfo()) {
             foreach ($this->lines as $index => $line) {
                 $info[$index] = $this->lineInfo($line, $index);
+                $warnings[$index] = $this->lineWarning($line, $index);
             }
         }
 
         return view('livewire.transaksi.document-form', [
             'title' => $this->title(),
             'prefix' => $this->routePrefix(),
-            'headerFields' => $this->withOptions($headerFields),
-            'lineFields' => $this->withOptions($lineFields),
+            'headerFields' => $this->withOptions($headerFields, false),
+            'lineFields' => $this->withOptions($lineFields, true),
             'lineInfos' => $info,
+            'lineWarnings' => $warnings,
+            'headerEditable' => $this->canEditHeader(),
+            'lockedLineIds' => $this->lockedLineIds(),
+            'lockedLineNotes' => $this->lockedLineNotes(),
+            'lockedLinesFootnote' => $this->lockedLinesFootnote(),
+            'canToggleLineLock' => $this->canToggleLineLock(),
             'showLineInfo' => $this->hasLineInfo(),
             'document' => $this->documentId ? $this->modelClass()::with('poster', 'voider')->find($this->documentId) : null,
             'canEdit' => $this->canEdit(),
@@ -407,18 +522,32 @@ abstract class DocumentForm extends Component
             $document->setAttribute('mcp_draft', false);
         }
 
-        $document->fill($this->headerAttributes())->save();
+        if (! $document->exists || $this->canEditHeader()) {
+            $document->fill($this->headerAttributes())->save();
+        }
+
         $this->syncLines($document);
 
         return $document;
     }
 
+    /** @param  array<string, mixed>  $line */
+    protected function isLineLocked(array $line): bool
+    {
+        return filled($line['id'] ?? null) && in_array((int) $line['id'], $this->lockedLineIds(), true);
+    }
+
     private function syncLines(Model $document): void
     {
         $existing = $document->lines()->get()->keyBy('id');
-        $keep = [];
+        $locked = $this->lockedLineIds();
+        $keep = $locked;
 
         foreach ($this->lines as $line) {
+            if ($this->isLineLocked($line)) {
+                continue;
+            }
+
             $attributes = $this->lineAttributes($line);
             $id = $line['id'] ?? null;
 
@@ -442,7 +571,7 @@ abstract class DocumentForm extends Component
 
         foreach ($this->headerFields() as $field) {
             $visible = $this->isVisible($field, $this->header);
-            $attributes[$field['name']] = $visible ? $this->databaseValue($this->header[$field['name']] ?? null, $field) : null;
+            $attributes[$field['name']] = $visible ? $this->databaseValue($this->header[$field['name']] ?? null, $field, $this->header, false) : null;
         }
 
         return $attributes;
@@ -458,14 +587,17 @@ abstract class DocumentForm extends Component
 
         foreach ($this->lineFields() as $field) {
             $visible = $this->isVisible($field, $this->header);
-            $attributes[$field['name']] = $visible ? $this->databaseValue($line[$field['name']] ?? null, $field) : null;
+            $attributes[$field['name']] = $visible ? $this->databaseValue($line[$field['name']] ?? null, $field, $line, true) : null;
         }
 
         return $attributes;
     }
 
-    /** @param  array<string, mixed>  $field */
-    private function databaseValue(mixed $value, array $field): mixed
+    /**
+     * @param  array<string, mixed>  $field
+     * @param  array<string, mixed>  $values  Header atau baris tempat isian ini berada.
+     */
+    private function databaseValue(mixed $value, array $field, array $values, bool $inLine): mixed
     {
         $value = is_string($value) ? trim($value) : $value;
 
@@ -473,7 +605,7 @@ abstract class DocumentForm extends Component
             return $field['default'] ?? null;
         }
 
-        return $this->isWeightField($field) ? $this->unit()->inputToKg((string) $value) : $value;
+        return $this->isWeightField($field) ? $this->inputToKgFor((string) $value, $this->unit(), $field, $values, $inLine) : $value;
     }
 
     private function finish(Model $document, string $message): void
@@ -500,15 +632,29 @@ abstract class DocumentForm extends Component
             $this->header[$field['name']] = $this->inputValue($document->{$field['name']}, $field);
         }
 
-        $this->lines = $document->lines()->orderBy('id')->get()->map(function (Model $line): array {
-            $row = ['id' => $line->getKey(), '_key' => (string) Str::uuid(), '_suggested' => false];
+        if ($this->unit()->isPieces()) {
+            $this->header = $this->convertWeightValues($this->header, $this->headerFields(), false, WeightUnit::Kg, WeightUnit::Pieces);
+        }
 
-            foreach ($this->lineFields() as $field) {
-                $row[$field['name']] = $this->inputValue($line->{$field['name']}, $field);
-            }
+        $this->lines = $document->lines()->orderBy('id')->get()->map(fn (Model $line): array => $this->lineRow($line))->all();
+    }
 
-            return $row;
-        })->all();
+    /**
+     * Isian satu baris tersimpan untuk form, dalam satuan berat yang sedang dipilih.
+     *
+     * @return array<string, mixed>
+     */
+    protected function lineRow(Model $line): array
+    {
+        $row = ['id' => $line->getKey(), '_key' => (string) Str::uuid(), '_suggested' => false];
+
+        foreach ($this->lineFields() as $field) {
+            $row[$field['name']] = $this->inputValue($line->{$field['name']}, $field);
+        }
+
+        return $this->unit()->isPieces()
+            ? $this->convertWeightValues($row, $this->lineFields(), true, WeightUnit::Kg, WeightUnit::Pieces)
+            : $row;
     }
 
     private function existing(): Model
@@ -557,6 +703,25 @@ abstract class DocumentForm extends Component
         return array_fill_keys(array_column($this->headerFields(), 'name'), '');
     }
 
+    /**
+     * Buang isi yang bukan baris, lengkapi kolom yang hilang, dan pastikan setiap baris punya _key.
+     * Sisa baris tidak diubah isinya, supaya yang sudah diketik pengguna tidak hilang.
+     */
+    private function normalizeLines(): void
+    {
+        $rows = collect(is_array($this->lines) ? $this->lines : [])
+            ->filter(fn (mixed $line) => is_array($line))
+            ->map(function (array $line): array {
+                $blank = $this->blankLine();
+
+                return [...$blank, ...$line, '_key' => filled($line['_key'] ?? null) ? (string) $line['_key'] : $blank['_key']];
+            })
+            ->values()
+            ->all();
+
+        $this->lines = $rows === [] ? [$this->blankLine()] : $rows;
+    }
+
     /** @return array<string, mixed> */
     protected function blankLine(): array
     {
@@ -580,10 +745,18 @@ abstract class DocumentForm extends Component
 
         $perPiece = (float) Material::query()->whereKey((int) $line['material_id'])->value('weight_per_piece_kg');
 
-        if ($perPiece > 0) {
-            $this->lines[$index][$weight] = $this->unit()->inputFromKg((string) round($pieces * $perPiece, 3));
-            $this->lines[$index]['_suggested'] = true;
+        if ($perPiece <= 0) {
+            return;
         }
+
+        if ($this->unit()->isPieces()) {
+            $this->lines[$index][$weight] = (string) $pieces;
+
+            return;
+        }
+
+        $this->lines[$index][$weight] = $this->unit()->inputFromKg((string) round($pieces * $perPiece, 3));
+        $this->lines[$index]['_suggested'] = true;
     }
 
     /**
@@ -609,9 +782,9 @@ abstract class DocumentForm extends Component
      * @param  list<array<string, mixed>>  $fields
      * @return list<array<string, mixed>>
      */
-    private function withOptions(array $fields): array
+    private function withOptions(array $fields, bool $inLine): array
     {
-        return array_map(function (array $field): array {
+        return array_map(function (array $field) use ($inLine): array {
             if (isset($field['options']) && $field['options'] instanceof Closure) {
                 $field['options'] = ($field['options'])($this);
             }
@@ -619,8 +792,42 @@ abstract class DocumentForm extends Component
             $field['label'] = $this->fieldLabel($field);
             $field['required'] = FieldRules::isRequired($this->fieldRules($field));
 
+            if ($this->unit()->isPieces() && $this->isWeightField($field)) {
+                $field = $inLine ? $this->withPieceRowField($field) : $this->withPieceHeaderField($field);
+            }
+
             return $field;
         }, $fields);
+    }
+
+    /**
+     * Setiap baris menampilkan satuan isian beratnya sendiri: lembar bila bahannya punya rumus, kg bila tidak.
+     *
+     * @param  array<string, mixed>  $field
+     * @return array<string, mixed>
+     */
+    private function withPieceRowField(array $field): array
+    {
+        $existing = $field['rowField'] ?? null;
+
+        $field['rowField'] = fn (array $line): array => [
+            ...($existing instanceof Closure ? $existing($line) : []),
+            ...$this->pieceRowAttributes($field, $line, true),
+        ];
+
+        return $field;
+    }
+
+    /**
+     * @param  array<string, mixed>  $field
+     * @return array<string, mixed>
+     */
+    private function withPieceHeaderField(array $field): array
+    {
+        $unit = $this->effectiveUnit($this->unit(), $field, $this->header, false);
+        $field['label'] = $unit->relabelForRows(str_replace('(lembar)', '(kg)', $field['label']));
+
+        return [...$field, ...($unit->isPieces() ? ['step' => '1'] : [])];
     }
 
     /** @return array<string, list<mixed>> */
@@ -654,7 +861,13 @@ abstract class DocumentForm extends Component
         $rules = $field['rules'] ?? ['nullable'];
         $rules = $rules instanceof Closure ? $rules($this->header) : $rules;
 
-        return $this->isWeightField($field) ? $this->scaleWeightRules($rules) : $rules;
+        if (! $this->isWeightField($field)) {
+            return $rules;
+        }
+
+        $rules = $this->scaleWeightRules($rules);
+
+        return $this->unit()->isPieces() ? [...$rules, $this->wholePiecesRule($field)] : $rules;
     }
 
     /**
@@ -687,7 +900,7 @@ abstract class DocumentForm extends Component
     /** @param  array<string, mixed>  $field */
     private function fieldLabel(array $field): string
     {
-        return $this->isWeightField($field) ? $this->unit()->relabel($field['label']) : $field['label'];
+        return $this->isWeightField($field) ? $this->unit()->relabelForRows($field['label']) : $field['label'];
     }
 
     /** Isi kolom berat di satuan layar menjadi kg untuk perhitungan di server. */
@@ -698,20 +911,8 @@ abstract class DocumentForm extends Component
 
     protected function convertWeightInputs(WeightUnit $from, WeightUnit $to): void
     {
-        $convert = function (array $fields, array $values) use ($from, $to): array {
-            foreach ($fields as $field) {
-                $name = $field['name'];
-
-                if ($this->isWeightField($field) && is_string($values[$name] ?? null)) {
-                    $values[$name] = $from->convertInputTo($to, $values[$name]);
-                }
-            }
-
-            return $values;
-        };
-
-        $this->header = $convert($this->headerFields(), $this->header);
-        $this->lines = array_map(fn (array $line) => $convert($this->lineFields(), $line), $this->lines);
+        $this->header = $this->convertWeightValues($this->header, $this->headerFields(), false, $from, $to);
+        $this->lines = array_map(fn (array $line) => $this->convertWeightValues($line, $this->lineFields(), true, $from, $to), $this->lines);
     }
 
     /** @return array<string, string> */
@@ -773,20 +974,43 @@ abstract class DocumentForm extends Component
     }
 
     /**
-     * Gudang yang boleh ditulis user, ditambah gudang yang sedang terpilih.
+     * Gudang yang boleh ditulis user, ditambah gudang yang sedang terpilih (walau sudah nonaktif).
      *
+     * @param  int|list<int>|null  $alsoInclude
      * @return array<int, string>
      */
-    protected function warehouseOptions(?int $alsoInclude = null, bool $writableOnly = true): array
+    public function warehouseOptions(int|array|null $alsoInclude = null, bool $writableOnly = true): array
     {
         $user = auth()->user();
+        $selected = $this->selectedIds($alsoInclude);
 
-        return Warehouse::query()->active()->orderBy('code')->get(['id', 'code', 'name'])
+        return Warehouse::query()->where(fn ($query) => $query->active()->orWhereIn('id', $selected))->orderBy('code')->get(['id', 'code', 'name'])
             ->filter(fn (Warehouse $warehouse) => ! $writableOnly
-                || $warehouse->id === $alsoInclude
+                || in_array($warehouse->id, $selected, true)
                 || WarehouseAccess::canWrite($user, $warehouse->id))
             ->mapWithKeys(fn (Warehouse $warehouse) => [$warehouse->id => $warehouse->code.' · '.$warehouse->name])
             ->all();
+    }
+
+    /**
+     * Nilai yang sudah tersimpan di sebuah isian, supaya pilihannya tidak hilang dari daftar.
+     *
+     * @param  int|string|list<int|string>|null  $values
+     * @return list<int>
+     */
+    protected function selectedIds(int|string|array|null $values): array
+    {
+        return collect(is_array($values) ? $values : [$values])->filter(fn ($id) => filled($id) && (int) $id > 0)->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    /**
+     * Nilai satu kolom di semua baris dokumen.
+     *
+     * @return list<int>
+     */
+    public function lineIds(string $field): array
+    {
+        return $this->selectedIds(collect($this->lines)->pluck($field)->all());
     }
 
     /** Gudang bawaan: gudang user bila ia terikat satu gudang. */
@@ -806,18 +1030,24 @@ abstract class DocumentForm extends Component
     }
 
     /** @return array<int, string> */
-    protected function supplierOptions(): array
+    public function supplierOptions(): array
     {
-        return Supplier::query()->active()->orderBy('code')->get(['id', 'code', 'name'])
+        return Supplier::query()->where(fn ($query) => $query->active()->orWhereIn('id', $this->selectedIds($this->header['supplier_id'] ?? null)))
+            ->orderBy('code')->get(['id', 'code', 'name'])
             ->mapWithKeys(fn (Supplier $supplier) => [$supplier->id => $supplier->code.' · '.$supplier->name])
             ->all();
     }
 
-    /** @return array<int, string> */
-    protected function divisionOptions(?int $warehouseId = null): array
+    /**
+     * @param  list<int>  $alsoInclude  Divisi yang sudah tersimpan, ikut tampil walau nonaktif atau di luar gudang.
+     * @return array<int, string>
+     */
+    protected function divisionOptions(?int $warehouseId = null, array $alsoInclude = []): array
     {
-        return Division::query()->active()
-            ->when($warehouseId !== null, fn ($query) => $query->where('warehouse_id', $warehouseId))
+        return Division::query()
+            ->where(fn ($query) => $query->active()
+                ->when($warehouseId !== null, fn ($inner) => $inner->whereHas('warehouses', fn ($warehouses) => $warehouses->whereKey($warehouseId)))
+                ->orWhereIn('id', $this->selectedIds($alsoInclude)))
             ->orderBy('code')->get(['id', 'code', 'name'])
             ->mapWithKeys(fn (Division $division) => [$division->id => $division->code.' · '.$division->name])
             ->all();

@@ -67,7 +67,7 @@ class ProductBomSeeder extends Seeder
         foreach ($this->readCsv('01_bahan_baku.csv') as $row) {
             [$temperCode] = RealMasterDataSeeder::resolveTemper($row['temper']);
 
-            $material = Material::findDuplicate([
+            $material = Material::findBySize([
                 'form' => RealMasterDataSeeder::materialForm($row['form']),
                 'alloy_id' => $alloys[$row['alloy']],
                 'temper_id' => $tempers[$temperCode],

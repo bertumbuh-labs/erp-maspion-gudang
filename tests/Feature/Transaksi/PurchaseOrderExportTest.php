@@ -2,11 +2,13 @@
 
 use App\Enums\Role;
 use App\Livewire\Transaksi\PurchaseOrderForm;
+use App\Models\Alloy;
 use App\Models\AuditLog;
 use App\Models\Division;
 use App\Models\Material;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
+use App\Models\Temper;
 use App\Models\Warehouse;
 use App\Services\Orders\OrderDocuments;
 use App\Services\Orders\PurchaseOrderExport;
@@ -56,7 +58,7 @@ it('mengekspor Excel dengan kop, baris, dan rumus total', function () {
     unlink($path);
 
     expect($values)->toContain('PT Maspion', 'PURCHASE ORDER', 'Yoto Aluminium Co', 'PO-2608-0001', 'SLPT260915', 'TOTAL')
-        ->and($sheet->getDrawingCollection())->toHaveCount(1)
+        ->and($sheet->getDrawingCollection())->toHaveCount(0)
         ->and(collect($sheet->toArray(null, false, false, false))->flatten()->contains(30.0))->toBeTrue();
 });
 
@@ -106,4 +108,39 @@ it('menampilkan tombol PDF dan Excel hanya pada order final', function () {
 
 it('memangkas logo menjadi PNG', function () {
     expect(CompanyProfile::logoPng())->toStartWith("\x89PNG")->and(CompanyProfile::logoRatio())->toBeBetween(0.5, 1.5);
+});
+
+it('menyertakan kolom divisi, type, size, alloy, temp, dan qty pada data ekspor', function () {
+    $material = Material::factory()->create([
+        'alloy_id' => Alloy::factory()->create(['code' => '1100']),
+        'temper_id' => Temper::factory()->create(['code' => 'H0']),
+        'thickness_mm' => 0.4, 'diameter_mm' => 315,
+    ]);
+    $division = Division::factory()->create(['name' => 'AA Local', 'warehouse_id' => Warehouse::factory()]);
+    $this->po->lines()->create(['line_no' => 3, 'division_id' => $division->id, 'material_id' => $material->id, 'ordered_kg' => 5500]);
+    app(OrderDocuments::class)->post($this->po, $this->user);
+
+    $line = collect(app(PurchaseOrderExport::class)->document($this->po->refresh())['lines'])->last();
+
+    expect($line)->toMatchArray(['division' => 'AA LOCAL', 'type' => 'CC', 'size' => '0.40 x 315', 'alloy' => '1100', 'temper' => 'H0', 'quantity' => 5.5]);
+
+    $this->supplier->update(['country' => 'ID']);
+    $local = collect(app(PurchaseOrderExport::class)->document($this->po->refresh())['lines'])->last();
+
+    expect($local['size'])->toBe('0,40 x 315');
+});
+
+it('menaruh kolom tabel di Excel sesuai urutan NO, PO DIVISI, TYPE, SIZE, ALLOY, TEMP, ORDER QTY', function () {
+    app(OrderDocuments::class)->post($this->po, $this->user);
+
+    $response = $this->actingAs($this->user)->get(route('trx.orders.excel', $this->po));
+    $path = tempnam(sys_get_temp_dir(), 'po').'.xlsx';
+    file_put_contents($path, $response->getContent());
+    $sheet = IOFactory::load($path)->getActiveSheet();
+    unlink($path);
+
+    $rows = $sheet->toArray(null, false, false, false);
+    $header = collect($rows)->first(fn (array $row) => $row[0] === 'No.');
+
+    expect(array_slice($header, 0, 7))->toBe(['No.', 'PO DIVISION', 'TYPE', 'SIZE (MM)', 'ALLOY', 'TEMP', 'ORDER QTY (MT)']);
 });

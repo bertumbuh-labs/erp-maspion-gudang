@@ -13,7 +13,7 @@ Yang dibangun sekarang:
 
 1. Login dan logout
 2. Tiga level user beserta hak aksesnya
-3. Kelola user (khusus administrator)
+3. Kelola user (administrator; super user terbatas)
 4. Ganti password
 5. Halaman dashboard (kerangka dan widget, data menyusul)
 6. Log aktivitas login
@@ -41,7 +41,7 @@ Tidak termasuk: registrasi publik, login Google/SSO, 2FA (bisa ditambahkan nanti
 | `trx.void` (batal transaksi) | | ✓ | ✓ |
 | `period.close` (kunci periode) | | ✓ | ✓ |
 | `period.reopen` (buka periode) | | | ✓ |
-| `user.manage` | | | ✓ |
+| `user.manage` (Kelola user; super user terbatas, lihat bagian 5) | | ✓ | ✓ |
 | `audit.view` | | | ✓ |
 | `settings.manage` (termasuk token MCP) | | | ✓ |
 
@@ -142,13 +142,14 @@ Buka erp.logamjawa.com
 | GET/POST | `/password/change` | `auth` | Ganti password |
 | GET | `/dashboard` | `auth`, `active`, `password.changed` | Dashboard |
 | GET | `/admin/users` | `auth`, `permission:user.manage` | Kelola user |
+| GET | `/admin/audit` | `auth`, `permission:audit.view` | Log audit (hanya baca) |
 
 Middleware `active`: user yang dinonaktifkan saat sedang login langsung keluar pada request berikutnya.
 Middleware `password.changed`: user dengan `must_change_password = true` selalu diarahkan ke `/password/change`.
 
 ---
 
-## 5. Kelola user (administrator)
+## 5. Kelola user (administrator dan super user)
 
 Halaman `/admin/users`:
 
@@ -156,6 +157,14 @@ Halaman `/admin/users`:
 - Aksi: **Tambah user**, **Edit**, **Reset password**, **Nonaktifkan / Aktifkan**
 - Tidak ada hapus user. User yang keluar cukup dinonaktifkan supaya riwayat transaksinya tetap terbaca
 - Reset password membuat password sementara, ditampilkan sekali, dan menandai `must_change_password`
+
+Batas untuk **super user** (diperiksa di server, bukan hanya disembunyikan di tampilan):
+
+- Boleh menambah user baru, tetapi hanya level **User**
+- Boleh mengubah, mereset password, dan menonaktifkan atau mengaktifkan akun level **User**; tidak boleh menaikkan levelnya
+- Tidak boleh mengubah, mereset password, atau menonaktifkan **super user lain** dan **administrator**; tombol aksinya tidak ditampilkan
+- Boleh mengubah nama, username, dan email akunnya sendiri; level dan gudangnya terkunci
+- Tool MCP `create_user` tetap khusus administrator
 
 ---
 
@@ -200,7 +209,8 @@ Isi dashboard sama untuk semua level. Bedanya hanya pada tombol aksi yang muncul
 - [ ] Percobaan ke-6 dalam 1 menit ditolak
 - [ ] User baru wajib ganti password sebelum bisa membuka halaman lain
 - [ ] User nonaktif tidak bisa login, dan langsung keluar jika sedang login
-- [ ] Menu **Kelola user** hanya terlihat dan bisa diakses oleh administrator
+- [ ] Menu **Kelola user** terlihat dan bisa diakses oleh administrator dan super user, tidak oleh user biasa
+- [ ] Super user tidak bisa mengubah super user lain atau administrator, dan tidak bisa menaikkan level siapa pun
 - [ ] Administrator tidak bisa menonaktifkan dirinya sendiri
 - [ ] Setiap login, gagal login, dan logout tercatat di `trx_login_logs`
 - [ ] Tes otomatis (Pest) untuk semua poin di atas

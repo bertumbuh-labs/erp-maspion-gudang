@@ -132,8 +132,8 @@
                         <option value="{{ $option->value }}">{{ $option->label() }}</option>
                     @endforeach
                 </x-select>
-                <x-select label="Jenis cor (opsional)" name="cast_type" wire:model.live="cast_type" :error="$errors->first('cast_type')">
-                    <option value="">Belum diketahui</option>
+                <x-select label="Jenis cor" name="cast_type" :required="$castTypeRequired" wire:model.live="cast_type" :error="$errors->first('cast_type')">
+                    <option value="">{{ $castTypeRequired ? 'Pilih…' : 'Belum diketahui' }}</option>
                     @foreach ($casts as $cast)
                         <option value="{{ $cast->value }}">{{ $cast->label() }}</option>
                     @endforeach

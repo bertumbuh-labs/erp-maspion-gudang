@@ -64,7 +64,7 @@ it('menandai isian wajib di form bahan dan form user', function () {
 
     expect(labelHtml($materials, 'Alloy'))->toContain('(wajib diisi)')
         ->and(labelHtml($materials, 'Tebal (mm)'))->toContain('(wajib diisi)')
-        ->and(labelHtml($materials, 'Jenis cor (opsional)'))->not->toContain('(wajib diisi)')
+        ->and(labelHtml($materials, 'Jenis cor'))->toContain('(wajib diisi)')
         ->and(labelHtml($materials, 'Kode lama gudang (opsional)'))->not->toContain('(wajib diisi)');
 
     $users = Livewire::test(Users::class)->call('create')->html();

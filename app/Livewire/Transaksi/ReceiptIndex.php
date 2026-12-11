@@ -25,7 +25,7 @@ class ReceiptIndex extends DocumentIndex
 
     protected function relations(): array
     {
-        return ['warehouse', 'supplier', 'shipment'];
+        return ['warehouse', 'supplier', 'shipment', 'lines'];
     }
 
     protected function columns(): array
@@ -35,7 +35,12 @@ class ReceiptIndex extends DocumentIndex
             ['label' => 'Sumber', 'sortKey' => 'source', 'value' => fn (Receipt $receipt) => $receipt->source->label()],
             ['label' => 'Supplier', 'value' => fn (Receipt $receipt) => $receipt->supplier?->code],
             ['label' => 'Kiriman', 'value' => fn (Receipt $receipt) => $receipt->shipment?->shipment_ref],
-            ['label' => Fmt::weightLabel('Total (kg)'), 'numeric' => true, 'value' => fn (Receipt $receipt) => Fmt::weightNumber((float) $receipt->lines()->sum('received_kg'))],
+            ['label' => 'Kontainer', 'value' => fn (Receipt $receipt) => $receipt->shipment?->container_no],
+            ['label' => 'Kapal', 'value' => fn (Receipt $receipt) => $receipt->shipment?->vessel_name],
+            ['label' => 'Tiba', 'value' => fn (Receipt $receipt) => $receipt->shipment?->arrival_date?->format('d-m-Y')],
+            ['label' => 'Surat jalan', 'sortKey' => 'delivery_note_no', 'value' => fn (Receipt $receipt) => $receipt->delivery_note_no],
+            ['label' => Fmt::weightLabel('Total (kg)'), 'numeric' => true, 'value' => fn (Receipt $receipt) => Fmt::weightNumber((float) $receipt->lines->sum('received_kg'))],
+            ['label' => Fmt::weightLabel('Reject (kg)'), 'numeric' => true, 'value' => fn (Receipt $receipt) => Fmt::weightNumber((float) $receipt->lines->where('quality', 'reject')->sum('received_kg'))],
         ];
     }
 

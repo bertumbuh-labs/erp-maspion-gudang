@@ -9,10 +9,9 @@ use Carbon\CarbonInterface;
  *
  *   bulan = (stok + sisa order) / pemakaian rata-rata per bulan
  *
- * Dibandingkan dengan titik order ulang (juga dalam bulan):
- *   - di bawah titik order ulang                      : kritis, order sekarang
- *   - di atas titik, selisih kurang dari 1 bulan       : waspada, mulai order sebentar lagi
- *   - selain itu                                       : aman
+ * Status (aman, waspada, kritis) datang dari `vw_stock_runway_warehouse`, satu aturan yang sama
+ * dengan halaman Stok dan konektor MCP. Bila status tidak diberikan, dipakai aturan cadangan:
+ * di bawah titik order ulang kritis, kurang dari 1 bulan di atasnya waspada, selain itu aman.
  */
 final class StockEndurance
 {
@@ -30,6 +29,7 @@ final class StockEndurance
         public readonly float $reorderMonths,
         public readonly array $onOrder = [],
         public readonly bool $hasStock = true,
+        public readonly ?string $status = null,
     ) {}
 
     /**
@@ -46,6 +46,7 @@ final class StockEndurance
             reorderMonths: (float) ($row['reorder_months'] ?? 0),
             onOrder: $row['on_order'] ?? [],
             hasStock: (bool) ($row['has_stock'] ?? true),
+            status: $row['status'] ?? null,
         );
     }
 
@@ -78,6 +79,9 @@ final class StockEndurance
 
         return match (true) {
             $months === null => 'unknown',
+            $this->status === 'kritis' => 'critical',
+            $this->status === 'waspada' => 'watch',
+            $this->status === 'aman' => 'ok',
             $months < $this->reorderMonths => 'critical',
             $months < $this->reorderMonths + self::WATCH_MARGIN_MONTHS => 'watch',
             default => 'ok',
@@ -87,7 +91,7 @@ final class StockEndurance
     public function statusText(CarbonInterface $now): string
     {
         return match ($this->level()) {
-            'unknown' => 'Stok belum diinput',
+            'unknown' => 'Data belum cukup',
             'critical' => 'Order sekarang',
             'watch' => 'Mulai order ±'.Fmt::monthYear($this->reorderDate($now)),
             default => 'Aman',

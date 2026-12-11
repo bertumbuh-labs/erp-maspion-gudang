@@ -68,7 +68,7 @@ class Products extends MasterPage
             [
                 'name' => 'category_id', 'label' => 'Kelompok', 'type' => 'select',
                 'rules' => ['required', 'exists:md_product_categories,id'],
-                'options' => ProductCategory::active()->orderBy('name')->pluck('name', 'id')->all(),
+                'options' => ProductCategory::query()->where(fn ($query) => $query->active()->orWhere('id', (int) ($this->form['category_id'] ?? 0)))->orderBy('name')->pluck('name', 'id')->all(),
             ],
             ['name' => 'size_label', 'label' => 'Ukuran', 'rules' => ['nullable', 'string', 'max:20'], 'hint' => 'Contoh: 36'],
             [

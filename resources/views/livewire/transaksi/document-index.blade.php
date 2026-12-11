@@ -1,24 +1,24 @@
 <div>
     <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <h1 class="type-page-title">{{ $title }}</h1>
-        @can('trx.create')
+        @if ($canCreate)
             <x-button variant="primary" :href="route($prefix.'.create')">
                 <x-icon name="plus" />
                 Buat {{ strtolower($title) }}
             </x-button>
-        @endcan
+        @endif
     </header>
 
     <x-panel>
         <div class="mb-4 flex flex-wrap items-end gap-4">
             <x-input label="Cari" name="search" type="search" wire:model.live.debounce.300ms="search" class="w-full sm:w-72" autocomplete="off" />
-            <x-select label="Status" name="status" wire:model.live="status" class="w-full sm:w-40">
+            <x-select label="Status" name="status" wire:model.live="status" class="w-[calc(50%-8px)] sm:w-40">
                 <option value="">Semua</option>
                 @foreach ($statuses as $status)
                     <option value="{{ $status->value }}">{{ $status->label() }}</option>
                 @endforeach
             </x-select>
-            <x-input label="Bulan" name="month" type="month" wire:model.live="month" class="w-full sm:w-44" />
+            <x-input label="Bulan" name="month" type="month" wire:model.live="month" class="w-[calc(50%-8px)] sm:w-44" />
             @if ($warehouses->isNotEmpty())
                 <x-select label="Gudang" name="warehouse" wire:model.live="warehouse" class="w-full sm:w-40">
                     <option value="">Semua</option>
@@ -49,10 +49,10 @@
             <tbody>
                 @forelse ($documents as $document)
                     <tr wire:key="doc-{{ $document->getKey() }}">
-                        <td class="font-semibold">
+                        <td class="font-semibold whitespace-nowrap">
                             <a href="{{ route($prefix.'.edit', $document->getKey()) }}" class="text-anodize underline">{{ $document->doc_no }}</a>
                         </td>
-                        <td>{{ $document->doc_date->format('d-m-Y') }}</td>
+                        <td class="whitespace-nowrap">{{ $document->doc_date->format('d-m-Y') }}</td>
                         <td class="whitespace-nowrap">{{ $document->created_at?->format('d-m-Y H:i') ?? '—' }}</td>
                         @foreach ($columns as $column)
                             <td @class(['num text-right' => $column['numeric'] ?? false])>{{ $column['value']($document) ?? '—' }}</td>

@@ -3,6 +3,7 @@
 namespace App\Livewire\Transaksi;
 
 use App\Enums\StockStatus;
+use App\Livewire\Concerns\OffersFinalExports;
 use App\Models\Conversion;
 use App\Services\Stock\StockBalance;
 use App\Support\StockException;
@@ -16,6 +17,8 @@ use Illuminate\Support\Carbon;
  */
 class ConversionForm extends DocumentForm
 {
+    use OffersFinalExports;
+
     protected function modelClass(): string
     {
         return Conversion::class;
@@ -109,19 +112,19 @@ class ConversionForm extends DocumentForm
         return $document;
     }
 
+    protected function pieceMaterialKey(array $field, bool $inLine): ?string
+    {
+        return $inLine ? 'material_id' : ($field['name'] === 'source_kg' ? 'source_material_id' : null);
+    }
+
     private function sourceKg(): float
     {
-        return $this->numericKg($this->header['source_kg'] ?? null);
+        return $this->weightKgOf($this->header, 'source_kg', false);
     }
 
     private function resultKg(): float
     {
-        return (float) collect($this->lines)->sum(fn (array $line) => $this->numericKg($line['result_kg'] ?? null));
-    }
-
-    private function numericKg(mixed $value): float
-    {
-        return is_numeric($value) ? $this->kgFromInput($value) : 0.0;
+        return (float) collect($this->lines)->sum(fn (array $line) => $this->weightKgOf($line, 'result_kg', true));
     }
 
     private function availableSourceStock(): ?float

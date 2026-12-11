@@ -3,10 +3,17 @@
 namespace App\Livewire\Transaksi;
 
 use App\Enums\WeightUnit;
+use App\Livewire\Concerns\OffersFinalExports;
+use App\Models\Division;
+use App\Models\Material;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
+use App\Models\Setting;
 use App\Models\Supplier;
 use App\Services\Orders\OrderDocuments;
+use App\Support\StockException;
+use App\Support\WarehouseAccess;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -16,11 +23,26 @@ use Illuminate\Validation\Rule;
  */
 class PurchaseOrderForm extends DocumentForm
 {
+    use OffersFinalExports;
+
     public ?int $closingLineId = null;
 
     public string $closeKg = '';
 
     public string $closeReason = '';
+
+    /** @var list<int>|null Baris milik gudang lain, dihitung sekali per permintaan. */
+    private ?array $warehouseLockedIdsCache = null;
+
+    /** @var array<int, string>|null Baris yang dikunci super user atau administrator (id => keterangan), dihitung sekali per permintaan. */
+    private ?array $adminLockedNotesCache = null;
+
+    public function mount(?int $document = null): void
+    {
+        abort_if($document === null && $this->isWarehouseUser(), 403);
+
+        parent::mount($document);
+    }
 
     protected function modelClass(): string
     {
@@ -35,19 +57,6 @@ class PurchaseOrderForm extends DocumentForm
     protected function routePrefix(): string
     {
         return 'trx.orders';
-    }
-
-    /** PDF dan Excel hanya untuk order yang sudah final, supaya yang dikirim ke supplier sama dengan yang tercatat. */
-    protected function exportLinks(): array
-    {
-        if ($this->documentId === null || $this->status !== 'posted') {
-            return [];
-        }
-
-        return [
-            ['label' => 'PDF', 'url' => route('trx.orders.pdf', $this->documentId), 'icon' => 'file-text'],
-            ['label' => 'Excel', 'url' => route('trx.orders.excel', $this->documentId), 'icon' => 'file-spreadsheet'],
-        ];
     }
 
     protected function defaultHeader(): array
@@ -84,12 +93,162 @@ class PurchaseOrderForm extends DocumentForm
     {
         return [
             ['name' => 'line_no', 'label' => 'No. baris', 'type' => 'number', 'step' => '1', 'rules' => ['required', 'integer', 'min:1', 'distinct']],
-            ['name' => 'division_id', 'label' => 'Divisi', 'type' => 'select', 'rules' => ['required', 'exists:md_divisions,id'], 'options' => fn (self $form) => $form->divisionOptions()],
+            ['name' => 'division_id', 'label' => 'Divisi', 'type' => 'select', 'rules' => ['required', 'exists:md_divisions,id'], 'options' => fn (self $form) => $form->divisionOptions(null, $form->lineIds('division_id')),
+                'rowField' => fn (array $line): array => $this->isWarehouseUser() && ! $this->isLineLocked($line)
+                    ? ['options' => $this->divisionOptions((int) auth()->user()->warehouse_id, $this->selectedIds($line['division_id'] ?? null)), 'emptyText' => 'Gudang Anda belum punya divisi']
+                    : []],
             ['name' => 'material_id', 'label' => 'Bahan', 'type' => 'material', 'rules' => ['required', 'exists:md_materials,id']],
             ['name' => 'ordered_kg', 'label' => 'Dipesan (kg)', 'type' => 'number', 'rules' => ['required', 'numeric', 'gt:0', 'max:999999999']],
             ['name' => 'unit_price_per_ton', 'label' => 'Harga per ton', 'type' => 'number', 'rules' => ['nullable', 'numeric', 'min:0', 'max:999999999']],
-            ['name' => 'received_before_golive_kg', 'label' => 'Sudah diterima sebelum go-live (kg)', 'type' => 'number', 'default' => '0', 'rules' => ['nullable', 'numeric', 'min:0', 'max:999999999']],
+            ['name' => 'received_before_golive_kg', 'label' => 'Sudah diterima sebelum go-live (kg)', 'type' => 'number', 'default' => '0', 'rules' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+                // Disembunyikan lewat Pengaturan setelah go-live. Nilai yang sudah tersimpan tetap ikut tersimpan dan tetap dihitung.
+                'hideInForm' => ! Setting::bool('show_pre_golive_received')],
         ];
+    }
+
+    /** User yang terikat gudang hanya mengubah baris divisi gudangnya. Header dan finalisasi bukan haknya. */
+    private function isWarehouseUser(): bool
+    {
+        return WarehouseAccess::isRestricted(auth()->user());
+    }
+
+    protected function canEditHeader(): bool
+    {
+        return ! $this->isWarehouseUser();
+    }
+
+    protected function canPost(): bool
+    {
+        return parent::canPost() && ! $this->isWarehouseUser();
+    }
+
+    /**
+     * Baris terkunci: milik gudang lain (untuk user gudang) dan baris yang dikunci super user atau administrator.
+     * Kunci hanya berlaku selama PO masih draft, dan berlaku untuk semua user sampai kuncinya dibuka.
+     *
+     * @return list<int>
+     */
+    protected function lockedLineIds(): array
+    {
+        return array_values(array_unique([...$this->warehouseLockedIds(), ...array_keys($this->adminLockedNotes())]));
+    }
+
+    /** @return list<int> */
+    private function warehouseLockedIds(): array
+    {
+        if (! $this->isWarehouseUser() || $this->documentId === null) {
+            return [];
+        }
+
+        return $this->warehouseLockedIdsCache ??= PurchaseOrderLine::query()
+            ->where('po_id', $this->documentId)
+            ->whereIn('division_id', Division::query()->whereDoesntHave('warehouses', fn ($warehouses) => $warehouses->whereKey(auth()->user()->warehouse_id))->select('id'))
+            ->pluck('id')->map(fn (mixed $id) => (int) $id)->all();
+    }
+
+    /** @return array<int, string> */
+    private function adminLockedNotes(): array
+    {
+        if ($this->documentId === null || $this->status !== 'draft') {
+            return [];
+        }
+
+        return $this->adminLockedNotesCache ??= PurchaseOrderLine::query()
+            ->with('locker:id,name')
+            ->where('po_id', $this->documentId)
+            ->whereNotNull('locked_at')
+            ->get()
+            ->mapWithKeys(fn (PurchaseOrderLine $line) => [
+                (int) $line->id => 'Dikunci'.($line->locker ? ' oleh '.$line->locker->name : '').' pada '.$line->locked_at->timezone(config('app.timezone'))->format('d/m/Y H:i').'. Buka kunci dulu untuk mengubahnya.',
+            ])
+            ->all();
+    }
+
+    protected function lockedLineNotes(): array
+    {
+        $notes = array_fill_keys($this->warehouseLockedIds(), 'Baris gudang lain, terkunci. Hanya bisa diubah user gudangnya');
+
+        return $this->adminLockedNotes() + $notes;
+    }
+
+    protected function lockedLinesFootnote(): ?string
+    {
+        $parts = [];
+
+        if ($this->adminLockedNotes() !== []) {
+            $parts[] = 'Baris bergembok dikunci oleh Super User atau Administrator. Baris itu tidak bisa diubah atau dihapus sampai kuncinya dibuka.';
+        }
+
+        if ($this->warehouseLockedIds() !== []) {
+            $parts[] = 'Baris milik gudang lain hanya bisa diubah user gudang itu, user tanpa gudang, atau Super User.';
+        }
+
+        return $parts === [] ? null : implode(' ', $parts);
+    }
+
+    protected function canToggleLineLock(): bool
+    {
+        return $this->documentId !== null && $this->status === 'draft' && auth()->user()->can('po.lock');
+    }
+
+    /** Kunci atau buka kunci satu baris. Hanya Super User dan Administrator, hanya untuk PO draft. */
+    public function toggleLineLock(int $lineId): void
+    {
+        abort_unless(auth()->user()->can('po.lock'), 403);
+
+        $this->guard(function () use ($lineId): void {
+            $order = PurchaseOrder::query()->findOrFail($this->documentId);
+
+            if (! $order->isDraft()) {
+                throw new StockException('Kunci baris hanya untuk PO yang masih draft.');
+            }
+
+            $line = PurchaseOrderLine::query()->where('po_id', $order->id)->findOrFail($lineId);
+            $locking = ! $line->isLocked();
+
+            $line->forceFill($locking
+                ? ['locked_at' => now(), 'locked_by' => auth()->id()]
+                : ['locked_at' => null, 'locked_by' => null])->save();
+
+            $this->adminLockedNotesCache = null;
+
+            // Baris dimuat ulang dari data tersimpan, supaya yang terkunci sama dengan yang ada di database.
+            foreach ($this->lines as $index => $row) {
+                if ((int) ($row['id'] ?? 0) === $line->id) {
+                    $this->lines[$index] = $this->lineRow($line->fresh());
+                }
+            }
+
+            $this->dispatch('toast', message: $locking
+                ? 'Baris '.$line->line_no.' dikunci.'
+                : 'Kunci baris '.$line->line_no.' dibuka.');
+        });
+    }
+
+    protected function assertDiscardable(Model $document): void
+    {
+        if ($document->lines()->whereNotNull('locked_at')->exists()) {
+            throw new StockException('Draft ini punya baris yang dikunci. Buka kunci barisnya dulu sebelum menghapus draft.');
+        }
+    }
+
+    protected function assertSavable(): void
+    {
+        if (! $this->isWarehouseUser()) {
+            return;
+        }
+
+        $ownDivisions = Division::query()->whereHas('warehouses', fn ($warehouses) => $warehouses->whereKey(auth()->user()->warehouse_id))->pluck('id')->all();
+
+        foreach ($this->lines as $line) {
+            if ($this->isLineLocked($line)) {
+                continue;
+            }
+
+            if (! in_array((int) $line['division_id'], $ownDivisions, true)) {
+                throw new StockException('Anda hanya bisa mengisi baris untuk divisi di gudang Anda sendiri.');
+            }
+        }
     }
 
     protected function headerChanged(string $field): void
@@ -119,12 +278,18 @@ class PurchaseOrderForm extends DocumentForm
     protected function extraData(): array
     {
         if ($this->documentId === null || $this->status !== 'posted') {
-            return ['balances' => collect(), 'canClose' => false];
+            return ['balances' => collect(), 'perPiece' => [], 'canClose' => false, 'showPreGoLive' => false];
         }
 
+        $balances = DB::table('vw_open_orders')->where('po_id', $this->documentId)->orderBy('line_no')->get();
+
         return [
-            'balances' => DB::table('vw_open_orders')->where('po_id', $this->documentId)->orderBy('line_no')->get(),
+            'balances' => $balances,
+            'perPiece' => Material::query()->whereIn('id', $balances->pluck('material_id'))->whereNotNull('weight_per_piece_kg')
+                ->pluck('weight_per_piece_kg', 'id')->map(fn (mixed $weight) => (float) $weight)->all(),
             'canClose' => auth()->user()->can('po.close'),
+            // Kolom ini tetap tampil bila ada baris yang memakainya, supaya hitungan sisa order bisa diperiksa.
+            'showPreGoLive' => Setting::bool('show_pre_golive_received') || $balances->contains(fn (object $row): bool => (float) $row->received_before_golive_kg > 0),
         ];
     }
 

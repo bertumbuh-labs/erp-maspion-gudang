@@ -94,6 +94,21 @@
                             <option value="{{ $value }}">{{ $label }}</option>
                         @endforeach
                     </x-select>
+                @elseif ($type === 'checkboxes')
+                    <fieldset>
+                        <legend class="mb-1 block type-body font-semibold">{{ $field['label'] }}</legend>
+                        <div class="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+                            @foreach ($field['options'] as $value => $label)
+                                <label class="flex items-center gap-2 type-body">
+                                    <input type="checkbox" value="{{ $value }}" wire:model="form.{{ $field['name'] }}" class="size-4 accent-anodize">
+                                    {{ $label }}
+                                </label>
+                            @endforeach
+                        </div>
+                        @if (! empty($field['hint']))
+                            <p class="mt-1 type-small">{{ $field['hint'] }}</p>
+                        @endif
+                    </fieldset>
                 @elseif ($type === 'textarea')
                     <div>
                         <label for="f-form-{{ $field['name'] }}" class="mb-1 block type-body font-semibold">{{ $field['label'] }}@if ($required) <x-required-mark />@endif</label>

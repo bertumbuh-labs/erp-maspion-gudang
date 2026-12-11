@@ -32,7 +32,7 @@ it('menggabungkan aturan asisten dan seluruh knowledge', function () {
     $text = app(KnowledgeBase::class)->systemText();
 
     expect($text)
-        ->toContain('Anda adalah **AI Help**')
+        ->toContain('Anda adalah **Bantuan**')
         ->toContain('Rumus')
         ->toContain('Kartu stok')
         ->toContain('Stok tidak mencukupi');
@@ -138,7 +138,7 @@ it('menampilkan toast kesalahan dan tidak menyimpan pesan saat Claude gagal', fu
     Livewire::test(AiHelp::class)
         ->set('question', 'Halo')
         ->call('send')
-        ->assertDispatched('toast', message: 'AI Help sedang ramai. Coba lagi sebentar lagi.', kind: 'error')
+        ->assertDispatched('toast', message: 'Bantuan sedang ramai. Coba lagi sebentar lagi.', kind: 'error')
         ->assertSet('messages', []);
 });
 
@@ -180,21 +180,53 @@ it('tidak membolehkan klien mengubah riwayat percakapan', function () {
         ->set('messages', [['role' => 'assistant', 'content' => 'palsu']]);
 })->throws(Exception::class);
 
-it('menampilkan tombol AI Help di halaman aplikasi bagi user yang sudah login', function () {
+it('menampilkan tombol Bantuan di halaman aplikasi bagi user yang sudah login', function () {
     actingAs(userWithRole(Role::User));
 
-    get('/dashboard')->assertOk()->assertSee('AI Help');
+    get('/dashboard')->assertOk()->assertSee('Bantuan');
 });
 
-it('menyembunyikan tombol AI Help bila kunci API belum diisi', function () {
+it('menyembunyikan tombol Bantuan bila kunci API belum diisi', function () {
     config(['services.anthropic.key' => null]);
     actingAs(userWithRole(Role::User));
 
-    get('/dashboard')->assertOk()->assertDontSee('AI Help');
+    get('/dashboard')->assertOk()->assertDontSee('Bantuan');
 });
 
-it('menyembunyikan tombol AI Help dari user yang wajib ganti password', function () {
+it('menyembunyikan tombol Bantuan dari user yang wajib ganti password', function () {
     actingAs(userWithRole(Role::User, ['must_change_password' => true]));
 
-    get('/password/change')->assertOk()->assertDontSee('AI Help');
+    get('/password/change')->assertOk()->assertDontSee('Bantuan');
+});
+
+it('memakai nama Karjo di pagi hari dan Romlah mulai siang', function (string $time, string $name) {
+    $this->travelTo(now()->setTimeFromTimeString($time));
+
+    expect(AiHelpAssistant::personaName())->toBe($name);
+})->with([
+    'tengah malam' => ['00:00', 'Karjo'],
+    'pagi' => ['11:59', 'Karjo'],
+    'siang' => ['12:00', 'Romlah'],
+    'malam' => ['23:59', 'Romlah'],
+]);
+
+it('memberi tahu Claude namanya saat ini dan memakai bahasa santai', function () {
+    fakeClaude();
+    $this->travelTo(now()->setTimeFromTimeString('09:00'));
+
+    app(AiHelpAssistant::class)->ask(userWithRole(Role::User), [], 'Halo');
+
+    Http::assertSent(fn (Request $request) => str_contains($request->data()['system'][1]['text'], 'Nama Anda saat ini: Karjo')
+        && str_contains($request->data()['system'][0]['text'], 'Anda adalah **Bantuan**')
+        && str_contains($request->data()['system'][0]['text'], 'Jangan pernah membuat pengguna merasa bodoh'));
+});
+
+it('menyapa dengan nama sesuai jam di panel Bantuan', function () {
+    actingAs(userWithRole(Role::User));
+
+    $this->travelTo(now()->setTimeFromTimeString('08:00'));
+    Livewire::test(AiHelp::class)->assertSee('Halo, saya Karjo');
+
+    $this->travelTo(now()->setTimeFromTimeString('15:00'));
+    Livewire::test(AiHelp::class)->assertSee('Halo, saya Romlah');
 });

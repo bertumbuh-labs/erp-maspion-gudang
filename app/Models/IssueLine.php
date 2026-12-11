@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ProductComponentType;
 use App\Models\Concerns\Audited;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
@@ -16,7 +17,7 @@ class IssueLine extends Model
 
     protected function casts(): array
     {
-        return ['issued_kg' => 'decimal:3'];
+        return ['issued_kg' => 'decimal:3', 'component' => ProductComponentType::class];
     }
 
     public function issue(): BelongsTo

@@ -4,16 +4,15 @@ namespace App\Services\Orders;
 
 use App\Models\PurchaseOrder;
 use App\Support\CompanyProfile;
+use App\Support\MaterialSpec;
 use App\Support\StockException;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Worksheet\MemoryDrawing;
+use PhpOffice\PhpSpreadsheet\Style\Color;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
@@ -24,6 +23,8 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
  */
 class PurchaseOrderExport
 {
+    use FormatsExportDocuments;
+
     /** @var array<string, array<string, string>> */
     private const LABELS = [
         'en' => [
@@ -40,7 +41,12 @@ class PurchaseOrderExport
             'lc_no' => 'L/C No.',
             'no' => 'No.',
             'description' => 'Description',
-            'quantity' => 'Quantity (MT)',
+            'division' => 'PO DIVISION',
+            'type' => 'TYPE',
+            'size' => 'SIZE (MM)',
+            'alloy' => 'ALLOY',
+            'temper' => 'TEMP',
+            'quantity' => 'ORDER QTY (MT)',
             'unit_price' => 'Unit Price (%s/MT)',
             'amount' => 'Amount (%s)',
             'total' => 'TOTAL',
@@ -65,7 +71,12 @@ class PurchaseOrderExport
             'lc_no' => 'No. L/C',
             'no' => 'No.',
             'description' => 'Deskripsi',
-            'quantity' => 'Jumlah (MT)',
+            'division' => 'PO DIVISI',
+            'type' => 'TYPE',
+            'size' => 'SIZE (MM)',
+            'alloy' => 'ALLOY',
+            'temper' => 'TEMP',
+            'quantity' => 'ORDER QTY (MT)',
             'unit_price' => 'Harga (%s/MT)',
             'amount' => 'Nilai (%s)',
             'total' => 'TOTAL',
@@ -91,7 +102,7 @@ class PurchaseOrderExport
             throw new StockException('Hanya order yang sudah final yang bisa diekspor.');
         }
 
-        $order->loadMissing(['supplier', 'lines.material']);
+        $order->loadMissing(['supplier', 'lines.division', 'lines.material.alloy', 'lines.material.temper']);
 
         $supplier = $order->supplier;
         $language = $supplier->country === 'ID' ? 'id' : 'en';
@@ -101,8 +112,22 @@ class PurchaseOrderExport
             $quantity = round((float) $line->ordered_kg / 1000, 3);
             $price = $line->unit_price_per_ton === null ? null : (float) $line->unit_price_per_ton;
 
+            $material = $line->material;
+
             return [
                 'no' => $index + 1,
+                'division' => mb_strtoupper((string) $line->division?->name),
+                'type' => $material->cast_type?->value ?? '-',
+                'size' => MaterialSpec::size(
+                    $material->form,
+                    (float) $material->thickness_mm,
+                    $material->diameter_mm === null ? null : (float) $material->diameter_mm,
+                    $material->width_mm === null ? null : (float) $material->width_mm,
+                    $material->length_mm === null ? null : (float) $material->length_mm,
+                    $language === 'id' ? ',' : '.',
+                ),
+                'alloy' => (string) $material->alloy?->code,
+                'temper' => (string) $material->temper?->code,
                 'description' => $this->description((string) $line->material->display_name, $language),
                 'form' => $this->formLabel($line->material->form->value, $language),
                 'quantity' => $quantity,
@@ -163,78 +188,35 @@ class PurchaseOrderExport
     {
         $data = $this->document($order);
         $labels = $data['labels'];
-        $color = $data['company']['colors'];
 
         $spreadsheet = new Spreadsheet;
         $spreadsheet->getProperties()->setCreator($data['company']['name'])->setTitle($labels['title'].' '.$data['header']['po_no']);
+        $spreadsheet->getDefaultStyle()->getFont()->setName('Calibri')->setSize(10);
 
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle(Str::limit(str_replace(['/', '\\', '?', '*', '[', ']', ':'], '-', $data['header']['po_no']), 28, ''));
         $sheet->setShowGridlines(false);
 
-        foreach (['A' => 6, 'B' => 52, 'C' => 17, 'D' => 20, 'E' => 20] as $column => $width) {
+        foreach (['A' => 6, 'B' => 18, 'C' => 8, 'D' => 15, 'E' => 9, 'F' => 8, 'G' => 16, 'H' => 17, 'I' => 17] as $column => $width) {
             $sheet->getColumnDimension($column)->setWidth($width);
         }
 
-        $spreadsheet->getDefaultStyle()->getFont()->setName('Calibri')->setSize(10);
+        // Kop: teks biasa, tanpa logo atau warna.
+        $sheet->setCellValue('A1', $data['company']['name']);
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
+        $sheet->setCellValue('A2', $data['company']['address']);
+        $sheet->setCellValue('A3', $labels['tel'].' '.$data['company']['phone'].'  |  '.$data['company']['email']);
+        $sheet->getStyle('A2:A3')->getFont()->setColor(new Color('59636A'));
 
-        // Pita merah di atas.
-        $sheet->getRowDimension(1)->setRowHeight(8);
-        $sheet->getStyle('A1:E1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($color['red']);
-
-        // Kop: logo, nama, alamat.
-        foreach ([2 => 24, 3 => 15, 4 => 15, 5 => 15] as $row => $height) {
-            $sheet->getRowDimension($row)->setRowHeight($height);
-        }
-
-        $logo = CompanyProfile::logoPng();
-        $logoImage = $logo === null ? false : imagecreatefromstring($logo);
-
-        if ($logoImage !== false) {
-            $drawing = new MemoryDrawing;
-            $drawing->setImageResource($logoImage);
-            $drawing->setRenderingFunction(MemoryDrawing::RENDERING_PNG);
-            $drawing->setMimeType(MemoryDrawing::MIMETYPE_DEFAULT);
-            $drawing->setHeight(66);
-            $drawing->setCoordinates('A2');
-            $drawing->setOffsetX(6);
-            $drawing->setOffsetY(4);
-            $drawing->setWorksheet($sheet);
-        }
-
-        $sheet->mergeCells('B2:E2');
-        $sheet->setCellValue('B2', $data['company']['name']);
-        $sheet->getStyle('B2')->applyFromArray(['font' => ['bold' => true, 'size' => 20, 'color' => ['rgb' => $color['red']]], 'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'indent' => 4]]);
-
-        $sheet->mergeCells('B3:E3');
-        $sheet->setCellValue('B3', $data['company']['address']);
-        $sheet->mergeCells('B4:E4');
-        $sheet->setCellValue('B4', $labels['tel'].' '.$data['company']['phone']);
-        $sheet->mergeCells('B5:E5');
-        $sheet->setCellValue('B5', $data['company']['email']);
-        $sheet->getStyle('B3:B5')->applyFromArray(['font' => ['size' => 9, 'color' => ['rgb' => '59636A']], 'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'indent' => 4]]);
-
-        // Judul dokumen.
-        $sheet->getRowDimension(6)->setRowHeight(8);
-        $sheet->mergeCells('A7:E7');
-        $sheet->setCellValue('A7', $labels['title']);
-        $sheet->getRowDimension(7)->setRowHeight(28);
-        $sheet->getStyle('A7:E7')->applyFromArray([
-            'font' => ['bold' => true, 'size' => 16, 'color' => ['rgb' => 'FFFFFF']],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => $color['red']]],
-            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
-        ]);
-        $sheet->getRowDimension(8)->setRowHeight(8);
+        $sheet->setCellValue('A5', $labels['title']);
+        $sheet->getStyle('A5')->getFont()->setBold(true)->setSize(14);
 
         // Supplier (kiri) dan rincian order (kanan).
-        $sheet->mergeCells('A9:B9');
-        $sheet->setCellValue('A9', $labels['supplier']);
-        $sheet->mergeCells('C9:E9');
-        $sheet->setCellValue('C9', $labels['details']);
-        $sheet->getStyle('A9:E9')->applyFromArray([
-            'font' => ['bold' => true, 'size' => 9, 'color' => ['rgb' => $color['deep']]],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => $color['tint']]],
-            'borders' => ['bottom' => ['borderStyle' => Border::BORDER_MEDIUM, 'color' => ['rgb' => $color['red']]]],
+        $sheet->setCellValue('A7', $labels['supplier']);
+        $sheet->setCellValue('G7', $labels['details']);
+        $sheet->getStyle('A7:I7')->applyFromArray([
+            'font' => ['bold' => true],
+            'borders' => ['bottom' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '9AA3A9']]],
         ]);
 
         $supplierLines = array_values(array_filter([
@@ -255,113 +237,99 @@ class PurchaseOrderExport
             $data['header']['lc_no'] ? [$labels['lc_no'], $data['header']['lc_no']] : null,
         ]));
 
-        $row = 10;
+        $row = 8;
         $blockEnd = $row + max(count($supplierLines), count($details)) - 1;
-
-        foreach (range($row, $blockEnd) as $current) {
-            $sheet->mergeCells("A{$current}:B{$current}");
-            $sheet->mergeCells("D{$current}:E{$current}");
-            $sheet->getRowDimension($current)->setRowHeight(16);
-        }
 
         foreach ($supplierLines as $index => $text) {
             $sheet->setCellValueExplicit('A'.($row + $index), (string) $text, DataType::TYPE_STRING);
         }
 
-        $sheet->getStyle("A{$row}:A{$blockEnd}")->getAlignment()->setIndent(1);
-        $sheet->getStyle("A{$row}")->getFont()->setBold(true)->setSize(11);
+        $sheet->getStyle("A{$row}")->getFont()->setBold(true);
 
         foreach ($details as $index => [$label, $value]) {
-            $sheet->setCellValue('C'.($row + $index), $label);
-            $sheet->setCellValueExplicit('D'.($row + $index), (string) $value, DataType::TYPE_STRING);
+            $sheet->setCellValue('G'.($row + $index), $label);
+            $sheet->setCellValueExplicit('H'.($row + $index), (string) $value, DataType::TYPE_STRING);
         }
 
-        $sheet->getStyle("C{$row}:C{$blockEnd}")->applyFromArray(['font' => ['color' => ['rgb' => '59636A']], 'alignment' => ['indent' => 1]]);
-        $sheet->getStyle("D{$row}:D{$blockEnd}")->getFont()->setBold(true);
-        $sheet->getStyle("D{$row}:E{$blockEnd}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
-        $sheet->getStyle("A{$blockEnd}:E{$blockEnd}")->getBorders()->getBottom()->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('C8CFD3');
+        $sheet->getStyle("H{$row}:H{$blockEnd}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
 
         // Tabel baris.
         $headerRow = $blockEnd + 2;
-        $sheet->getRowDimension($headerRow - 1)->setRowHeight(8);
-        $sheet->getRowDimension($headerRow)->setRowHeight(30);
 
         foreach ([
             'A' => $labels['no'],
-            'B' => $labels['description'],
-            'C' => $labels['quantity'],
-            'D' => sprintf($labels['unit_price'], $data['currency']),
-            'E' => sprintf($labels['amount'], $data['currency']),
+            'B' => $labels['division'],
+            'C' => $labels['type'],
+            'D' => $labels['size'],
+            'E' => $labels['alloy'],
+            'F' => $labels['temper'],
+            'G' => $labels['quantity'],
+            'H' => sprintf($labels['unit_price'], $data['currency']),
+            'I' => sprintf($labels['amount'], $data['currency']),
         ] as $column => $text) {
             $sheet->setCellValue($column.$headerRow, $text);
         }
 
-        $sheet->getStyle("A{$headerRow}:E{$headerRow}")->applyFromArray([
-            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => $color['deep']]],
+        $sheet->getRowDimension($headerRow)->setRowHeight(28);
+        $sheet->getStyle("A{$headerRow}:I{$headerRow}")->applyFromArray([
+            'font' => ['bold' => true],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
+            'borders' => ['top' => ['borderStyle' => Border::BORDER_THIN], 'bottom' => ['borderStyle' => Border::BORDER_THIN]],
         ]);
 
         $first = $headerRow + 1;
 
         foreach ($data['lines'] as $index => $line) {
             $current = $first + $index;
-            $sheet->getRowDimension($current)->setRowHeight(32);
+            $sheet->getRowDimension($current)->setRowHeight(20);
             $sheet->setCellValue("A{$current}", $line['no']);
-            $sheet->setCellValueExplicit("B{$current}", $line['description']."\n".$line['form'], DataType::TYPE_STRING);
-            $sheet->setCellValue("C{$current}", $line['quantity']);
+            $sheet->setCellValueExplicit("B{$current}", $line['division'], DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("C{$current}", $line['type'], DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("D{$current}", $line['size'], DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("E{$current}", $line['alloy'], DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("F{$current}", $line['temper'], DataType::TYPE_STRING);
+            $sheet->setCellValue("G{$current}", $line['quantity']);
 
             if ($line['price'] !== null) {
-                $sheet->setCellValue("D{$current}", $line['price']);
-                $sheet->setCellValue("E{$current}", "=ROUND(C{$current}*D{$current},2)");
+                $sheet->setCellValue("H{$current}", $line['price']);
+                $sheet->setCellValue("I{$current}", "=ROUND(G{$current}*H{$current},2)");
             } else {
-                $sheet->setCellValue("D{$current}", '-');
-                $sheet->setCellValue("E{$current}", '-');
-            }
-
-            if ($index % 2 === 1) {
-                $sheet->getStyle("A{$current}:E{$current}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($color['tint']);
+                $sheet->setCellValue("H{$current}", '-');
+                $sheet->setCellValue("I{$current}", '-');
             }
         }
 
         $last = $first + count($data['lines']) - 1;
-        $table = "A{$first}:E{$last}";
-        $sheet->getStyle($table)->applyFromArray([
+        $sheet->getStyle("A{$first}:I{$last}")->applyFromArray([
             'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
-            'borders' => ['bottom' => ['borderStyle' => Border::BORDER_HAIR, 'color' => ['rgb' => 'C8CFD3']], 'allBorders' => ['borderStyle' => Border::BORDER_HAIR, 'color' => ['rgb' => 'C8CFD3']]],
+            'borders' => ['bottom' => ['borderStyle' => Border::BORDER_HAIR, 'color' => ['rgb' => 'B8BFC4']]],
         ]);
         $sheet->getStyle("A{$first}:A{$last}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("B{$first}:B{$last}")->getAlignment()->setWrapText(true)->setIndent(1);
-        $sheet->getStyle("C{$first}:C{$last}")->getNumberFormat()->setFormatCode('#,##0.000');
-        $sheet->getStyle("D{$first}:E{$last}")->getNumberFormat()->setFormatCode('#,##0.00');
-        $sheet->getStyle("C{$first}:E{$last}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getStyle("C{$first}:F{$last}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle("G{$first}:G{$last}")->getNumberFormat()->setFormatCode('#,##0.000');
+        $sheet->getStyle("H{$first}:I{$last}")->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle("G{$first}:I{$last}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
         // Total.
         $totalRow = $last + 1;
-        $sheet->getRowDimension($totalRow)->setRowHeight(24);
-        $sheet->mergeCells("A{$totalRow}:B{$totalRow}");
         $sheet->setCellValue("A{$totalRow}", $labels['total']);
-        $sheet->setCellValue("C{$totalRow}", "=SUM(C{$first}:C{$last})");
-        $sheet->setCellValue("E{$totalRow}", $data['total_amount'] === null ? '-' : "=SUM(E{$first}:E{$last})");
-        $sheet->getStyle("A{$totalRow}:E{$totalRow}")->applyFromArray([
-            'font' => ['bold' => true, 'size' => 11, 'color' => ['rgb' => $color['deep']]],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => $color['tint']]],
-            'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
-            'borders' => ['top' => ['borderStyle' => Border::BORDER_MEDIUM, 'color' => ['rgb' => $color['red']]]],
+        $sheet->setCellValue("G{$totalRow}", "=SUM(G{$first}:G{$last})");
+        $sheet->setCellValue("I{$totalRow}", $data['total_amount'] === null ? '-' : "=SUM(I{$first}:I{$last})");
+        $sheet->getStyle("A{$totalRow}:I{$totalRow}")->applyFromArray([
+            'font' => ['bold' => true],
+            'borders' => ['top' => ['borderStyle' => Border::BORDER_THIN], 'bottom' => ['borderStyle' => Border::BORDER_DOUBLE]],
         ]);
-        $sheet->getStyle("A{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT)->setIndent(1);
-        $sheet->getStyle("C{$totalRow}")->getNumberFormat()->setFormatCode('#,##0.000');
-        $sheet->getStyle("E{$totalRow}")->getNumberFormat()->setFormatCode('#,##0.00');
-        $sheet->getStyle("C{$totalRow}:E{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getStyle("G{$totalRow}")->getNumberFormat()->setFormatCode('#,##0.000');
+        $sheet->getStyle("I{$totalRow}")->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle("G{$totalRow}:I{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
         $next = $totalRow + 2;
 
         if (filled($data['notes'])) {
-            $sheet->mergeCells("A{$next}:E{$next}");
             $sheet->setCellValue("A{$next}", $labels['notes']);
-            $sheet->getStyle("A{$next}")->applyFromArray(['font' => ['bold' => true, 'size' => 9, 'color' => ['rgb' => $color['deep']]]]);
+            $sheet->getStyle("A{$next}")->getFont()->setBold(true);
             $next++;
-            $sheet->mergeCells("A{$next}:E{$next}");
+            $sheet->mergeCells("A{$next}:I{$next}");
             $sheet->setCellValueExplicit("A{$next}", (string) $data['notes'], DataType::TYPE_STRING);
             $sheet->getStyle("A{$next}")->getAlignment()->setWrapText(true)->setVertical(Alignment::VERTICAL_TOP);
             $sheet->getRowDimension($next)->setRowHeight(max(16, 14 * (substr_count((string) $data['notes'], "\n") + 1 + intdiv(mb_strlen((string) $data['notes']), 110))));
@@ -369,41 +337,25 @@ class PurchaseOrderExport
         }
 
         // Tanda tangan.
-        $sheet->mergeCells("D{$next}:E{$next}");
-        $sheet->setCellValue("D{$next}", $data['company']['name']);
-        $sheet->getStyle("D{$next}")->applyFromArray(['font' => ['bold' => true], 'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER]]);
+        $sheet->setCellValue("G{$next}", $data['company']['name']);
+        $sheet->getStyle("G{$next}")->getFont()->setBold(true);
         $signatureLine = $next + 4;
-
-        foreach (range($next + 1, $signatureLine - 1) as $blank) {
-            $sheet->getRowDimension($blank)->setRowHeight(16);
-        }
-
-        $sheet->mergeCells("D{$signatureLine}:E{$signatureLine}");
-        $sheet->setCellValue("D{$signatureLine}", $labels['signature']);
-        $sheet->getStyle("D{$signatureLine}:E{$signatureLine}")->applyFromArray([
+        $sheet->setCellValue("G{$signatureLine}", $labels['signature']);
+        $sheet->getStyle("G{$signatureLine}:I{$signatureLine}")->applyFromArray([
             'font' => ['size' => 9, 'color' => ['rgb' => '59636A']],
-            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
             'borders' => ['top' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '59636A']]],
         ]);
 
-        // Kaki dokumen.
         $footer = $signatureLine + 2;
-        $sheet->mergeCells("A{$footer}:E{$footer}");
         $sheet->setCellValue("A{$footer}", sprintf($labels['issued'], $data['company']['name']));
-        $sheet->getStyle("A{$footer}:E{$footer}")->applyFromArray([
-            'font' => ['size' => 8, 'italic' => true, 'color' => ['rgb' => '59636A']],
-            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
-            'borders' => ['top' => ['borderStyle' => Border::BORDER_MEDIUM, 'color' => ['rgb' => $color['red']]]],
-        ]);
+        $sheet->getStyle("A{$footer}")->getFont()->setSize(8)->setItalic(true)->setColor(new Color('59636A'));
 
         // Cetak: A4 tegak, selebar satu halaman, nomor halaman di bawah.
         $sheet->getPageSetup()->setOrientation(PageSetup::ORIENTATION_PORTRAIT)->setPaperSize(PageSetup::PAPERSIZE_A4)->setFitToWidth(1)->setFitToHeight(0);
-        $sheet->getPageSetup()->setPrintArea("A1:E{$footer}");
-        $sheet->getPageSetup()->setHorizontalCentered(true);
-        $sheet->getPageMargins()->setTop(0.4)->setBottom(0.6)->setLeft(0.5)->setRight(0.5);
+        $sheet->getPageSetup()->setPrintArea("A1:I{$footer}");
+        $sheet->getPageMargins()->setTop(0.5)->setBottom(0.6)->setLeft(0.5)->setRight(0.5);
         $sheet->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd($headerRow, $headerRow);
         $sheet->getHeaderFooter()->setOddFooter('&C&8'.$labels['page'].' &P '.$labels['of'].' &N');
-        $sheet->getSheetView()->setZoomScale(100);
 
         $path = (string) tempnam(sys_get_temp_dir(), 'po');
         (new Xlsx($spreadsheet))->save($path);
@@ -418,55 +370,5 @@ class PurchaseOrderExport
         $supplier = $order->relationLoaded('supplier') ? $order->supplier : $order->supplier()->first();
 
         return Str::of('PO-'.$order->doc_no.'-'.($supplier?->code ?? 'SUPPLIER'))->replaceMatches('/[^A-Za-z0-9._-]+/', '-')->trim('-')->toString();
-    }
-
-    public function number(float $value, string $language, int $decimals): string
-    {
-        return $language === 'id'
-            ? number_format($value, $decimals, ',', '.')
-            : number_format($value, $decimals, '.', ',');
-    }
-
-    private function description(string $displayName, string $language): string
-    {
-        return $language === 'en' ? preg_replace('/(\d),(\d)/', '$1.$2', $displayName) : $displayName;
-    }
-
-    private function formLabel(string $form, string $language): string
-    {
-        $labels = [
-            'circle' => ['Aluminium Circle', 'Circle Aluminium'],
-            'coil' => ['Aluminium Coil', 'Coil Aluminium'],
-            'sheet' => ['Aluminium Sheet', 'Sheet Aluminium'],
-            'rectangle' => ['Aluminium Sheet', 'Sheet Aluminium'],
-            'oval' => ['Aluminium Oval', 'Oval Aluminium'],
-            'other' => ['Aluminium', 'Aluminium'],
-        ];
-
-        return $labels[$form][$language === 'en' ? 0 : 1] ?? 'Aluminium';
-    }
-
-    private function countryName(string $code, string $language): string
-    {
-        $names = [
-            'CN' => ['China', 'Tiongkok'],
-            'ID' => ['Indonesia', 'Indonesia'],
-            'IN' => ['India', 'India'],
-            'JP' => ['Japan', 'Jepang'],
-            'KR' => ['Korea', 'Korea'],
-            'TH' => ['Thailand', 'Thailand'],
-            'VN' => ['Vietnam', 'Vietnam'],
-            'MY' => ['Malaysia', 'Malaysia'],
-            'SG' => ['Singapore', 'Singapura'],
-        ];
-
-        return $names[$code][$language === 'en' ? 0 : 1] ?? $code;
-    }
-
-    private function date(CarbonInterface $date, string $language): string
-    {
-        return $language === 'id'
-            ? $date->copy()->locale('id')->translatedFormat('d F Y')
-            : $date->copy()->locale('en')->translatedFormat('d F Y');
     }
 }

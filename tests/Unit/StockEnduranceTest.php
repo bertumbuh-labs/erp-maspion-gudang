@@ -34,7 +34,7 @@ it('menyebut stok belum diinput bila tidak diketahui', function () {
 
     expect($row->months())->toBeNull()
         ->and($row->level())->toBe('unknown')
-        ->and($row->statusText(CarbonImmutable::now()))->toBe('Stok belum diinput');
+        ->and($row->statusText(CarbonImmutable::now()))->toBe('Data belum cukup');
 });
 
 it('tidak membagi dengan nol bila pemakaian rata-rata nol', function () {

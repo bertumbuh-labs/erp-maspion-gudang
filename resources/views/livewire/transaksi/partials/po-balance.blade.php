@@ -10,11 +10,13 @@
                     <th scope="col">Baris</th>
                     <th scope="col">Divisi</th>
                     <th scope="col">Bahan</th>
-                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Dipesan (kg)') }}</th>
-                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Sebelum go-live (kg)') }}</th>
-                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Diterima (kg)') }}</th>
-                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Ditutup (kg)') }}</th>
-                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Sisa (kg)') }}</th>
+                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightRowLabel('Dipesan (kg)') }}</th>
+                    @if ($extra['showPreGoLive'])
+                        <th scope="col" class="text-right">{{ \App\Support\Fmt::weightRowLabel('Sebelum go-live (kg)') }}</th>
+                    @endif
+                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightRowLabel('Diterima (kg)') }}</th>
+                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightRowLabel('Ditutup (kg)') }}</th>
+                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightRowLabel('Sisa (kg)') }}</th>
                     <th scope="col">Status</th>
                     @if ($extra['canClose'])
                         <th scope="col"><span class="sr-only">Aksi</span></th>
@@ -23,16 +25,21 @@
             </thead>
             <tbody>
                 @foreach ($extra['balances'] as $row)
-                    @php [$level, $label] = $fulfillment[$row->fulfillment_status] ?? ['neutral', $row->fulfillment_status]; @endphp
+                    @php
+                        [$level, $label] = $fulfillment[$row->fulfillment_status] ?? ['neutral', $row->fulfillment_status];
+                        $perPiece = $extra['perPiece'][$row->material_id] ?? null;
+                    @endphp
                     <tr wire:key="bal-{{ $row->po_line_id }}">
                         <td class="num">{{ $row->line_no }}</td>
                         <td>{{ $row->division_code }}</td>
                         <td>{{ $row->material_name }}</td>
-                        <td class="num text-right">{{ \App\Support\Fmt::weightNumber((float) $row->ordered_kg) }}</td>
-                        <td class="num text-right">{{ \App\Support\Fmt::weightNumber((float) $row->received_before_golive_kg) }}</td>
-                        <td class="num text-right">{{ \App\Support\Fmt::weightNumber((float) $row->received_kg) }}</td>
-                        <td class="num text-right">{{ \App\Support\Fmt::weightNumber((float) $row->closed_short_kg) }}</td>
-                        <td class="num text-right font-semibold">{{ \App\Support\Fmt::weightNumber(max((float) $row->open_kg, 0)) }}</td>
+                        <td class="num text-right">{{ \App\Support\Fmt::weightRowNumber((float) $row->ordered_kg, $perPiece) }}</td>
+                        @if ($extra['showPreGoLive'])
+                            <td class="num text-right">{{ \App\Support\Fmt::weightRowNumber((float) $row->received_before_golive_kg, $perPiece) }}</td>
+                        @endif
+                        <td class="num text-right">{{ \App\Support\Fmt::weightRowNumber((float) $row->received_kg, $perPiece) }}</td>
+                        <td class="num text-right">{{ \App\Support\Fmt::weightRowNumber((float) $row->closed_short_kg, $perPiece) }}</td>
+                        <td class="num text-right font-semibold">{{ \App\Support\Fmt::weightRowNumber(max((float) $row->open_kg, 0), $perPiece) }}</td>
                         <td><x-status :level="$level">{{ $label }}</x-status></td>
                         @if ($extra['canClose'])
                             <td>

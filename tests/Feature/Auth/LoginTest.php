@@ -36,7 +36,7 @@ it('mengarahkan / ke login atau dashboard', function () {
 it('menampilkan form login dengan teks yang ditentukan', function () {
     get('/login')
         ->assertOk()
-        ->assertSee('Masuk ke ERP Gudang Bahan')
+        ->assertSee('Masuk ke ERP Logam Jawa')
         ->assertSee('Ingat saya selama 30 hari')
         ->assertSee('Lupa password? Hubungi administrator.');
 });
@@ -181,4 +181,24 @@ it('menutup sesi tanpa ingat saya setelah 8 jam tidak aktif', function () {
 it('tidak menyimpan user tanpa username di basis data', function () {
     expect(fn () => User::forceCreate(['name' => 'X', 'password' => 'x', 'email' => 'x@x.id']))
         ->toThrow(QueryException::class);
+});
+
+it('menyediakan tombol pasang aplikasi dan tautan manifest PWA di halaman login', function () {
+    get('/login')
+        ->assertOk()
+        ->assertSee('Pasang aplikasi')
+        ->assertSee('manifest.webmanifest', false);
+});
+
+it('memiliki manifest PWA dengan ikon dan service worker yang valid', function () {
+    $manifest = json_decode((string) file_get_contents(public_path('manifest.webmanifest')), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($manifest['display'])->toBe('standalone')
+        ->and($manifest['start_url'])->toBe('/');
+
+    foreach ($manifest['icons'] as $icon) {
+        expect(public_path(ltrim($icon['src'], '/')))->toBeFile();
+    }
+
+    expect(public_path('sw.js'))->toBeFile();
 });

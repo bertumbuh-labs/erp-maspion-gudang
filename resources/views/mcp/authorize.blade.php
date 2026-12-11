@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>Izinkan Claude · ERP Gudang Bahan</title>
+    <title>Izinkan Claude · ERP Logam Jawa</title>
     <link rel="icon" href="{{ asset('favicon.ico') }}">
     @vite(['resources/css/app.css'])
 </head>
@@ -13,7 +13,7 @@
         <section class="w-full border-t border-rule bg-sheet p-6 md:w-auth md:rounded-panel md:border" aria-labelledby="authorize-title">
             <x-brand size="lg" />
 
-            <h1 id="authorize-title" class="mt-6 mb-4 type-page-title">Izinkan Claude membaca data ERP Gudang Bahan?</h1>
+            <h1 id="authorize-title" class="mt-6 mb-4 type-page-title">Izinkan Claude membaca data ERP Logam Jawa?</h1>
 
             <p class="type-body">
                 Claude akan bisa membaca stok, order, kedatangan, dan pemakaian.

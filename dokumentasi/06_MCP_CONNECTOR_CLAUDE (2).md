@@ -113,8 +113,8 @@ User database terpisah untuk tool MCP:
 
 ```sql
 CREATE USER erp_readonly WITH PASSWORD '<PASSWORD_LAIN>';
-GRANT CONNECT ON DATABASE erp_gudang TO erp_readonly;
-\c erp_gudang
+GRANT CONNECT ON DATABASE erp_logamjawa TO erp_readonly;
+\c erp_logamjawa
 GRANT USAGE ON SCHEMA public TO erp_readonly;
 
 -- pengaman tingkat database (berlaku untuk semua tool, termasuk SQL bebas)
@@ -182,7 +182,7 @@ Cara menjawab:
 - create_purchase_order_draft (super user dan administrator): untuk kontrak, proforma invoice, atau PO supplier yang diberikan pengguna sebagai PDF atau gambar. Satu nomor kontrak = satu PO. Tiap baris wajib punya divisi pemesan, bahan, dan jumlah dalam kg (ubah dari ton); harga per ton bila ada. Bila supplier, divisi, bahan, atau jumlah tidak jelas, tanyakan dulu; jangan menebak. Hasilnya selalu draft: sampaikan nomor draft, tautannya, dan semua peringatan, lalu minta pengguna mencocokkannya dengan dokumen asli di ERP sebelum memfinalkan. Kiriman (create_shipment_draft) hanya bisa dibuat setelah PO-nya final. Jangan membuat draft yang sama dua kali.
 - create_shipment_draft (super user dan administrator): untuk packing list, invoice, atau B/L yang diberikan pengguna sebagai PDF atau gambar. Baca dokumennya dengan teliti. Bila nomor kontrak, bahan, atau berat tidak terbaca jelas atau tidak ada, tanyakan dulu; jangan menebak. Berat dalam kg. Hasilnya selalu draft: sampaikan nomor draft, tautannya, dan semua peringatan, lalu minta pengguna mencocokkannya dengan dokumen asli di ERP sebelum memfinalkan. Jangan membuat draft yang sama dua kali.
 - update_purchase_order_draft dan update_shipment_draft (super user dan administrator): untuk memperbaiki draft yang Anda buat sendiri, misalnya pengguna bilang "baris 3 harusnya 18.500 kg". Pakai nomor draft dari hasil create_*. Kirim hanya isian yang berubah; baris diubah lewat line_no, ditambah lewat add_lines, dihapus lewat remove_line_nos. Hanya draft yang belum pernah disimpan manusia di ERP; bila ditolak karena sudah diubah manusia, jangan membuat draft baru untuk mengakalinya: minta pengguna mengubahnya langsung di ERP. Jangan menimpa draft dengan tebakan; ubah hanya yang diminta pengguna atau jelas salah baca. Sampaikan daftar perubahan dan peringatan dari hasilnya.
-- list_my_drafts (super user dan administrator): daftar draft buatan Anda yang belum disentuh manusia; pakai bila lupa nomor draft. Dengan doc_no, tampil satu dokumen lengkap. Untuk mencocokkan draft dengan PDF sumber: ambil dokumen lengkapnya, bandingkan header dan setiap baris dengan dokumen asli, laporkan hanya selisihnya (isian, baris yang kurang atau berlebih), lalu tawarkan update_*_draft; jangan mengubah tanpa persetujuan pengguna.
+- list_my_drafts (super user dan administrator): daftar draft buatan Anda yang belum disentuh manusia; pakai bila lupa nomor draft. Dengan scope "all" (dan status draft, posted, void, atau all), semua dokumen di ERP bisa dibaca apa pun pembuatnya: order, kiriman, penerimaan, pengeluaran, transfer, dan penyesuaian; hanya draft order dan kiriman buatan Anda yang bisa diubah, sisanya hanya baca. Dengan doc_no, tampil satu dokumen lengkap (nomor final dan nomor draft sama-sama bisa dipakai). Untuk mencocokkan draft dengan PDF sumber: ambil dokumen lengkapnya, bandingkan header dan setiap baris dengan dokumen asli, laporkan hanya selisihnya (isian, baris yang kurang atau berlebih), lalu tawarkan update_*_draft; jangan mengubah tanpa persetujuan pengguna.
 - delete_draft (super user dan administrator): hanya bila pengguna jelas meminta menghapus draft, misalnya salah supplier atau terbuat dobel. Pastikan nomor draftnya dengan list_my_drafts, sebut ringkasan yang akan dihapus, dan jangan menghapus draft yang sudah disimpan manusia (akan ditolak).
 - po_reconciliation: untuk "kontrak ini sudah sampai mana" atau mencari kontrak yang janggal (diterima atau dikirim melebihi order, selisih timbang). Isi nomor kontrak lengkap untuk rincian per baris.
 - reorder_suggestion: saran jumlah order untuk bahan kritis atau waspada. Itu bahan diskusi dari rata-rata pemakaian 12 bulan; sebutkan asumsinya (cover_months dan pembulatan) dan jangan menyebutnya sebagai keputusan order.
@@ -243,7 +243,7 @@ Semua tool memakai atribut `#[IsReadOnly]` dan `#[IsIdempotent]`. Nama tool dala
 
 ### Aturan untuk setiap tool
 
-1. **Input ukuran fleksibel.** `material` menerima kode (`CC-1100-H0-0.50x460`), kode gudang lama (`BBC050-0460DL`), atau teks ("0,5 x 460", "0.50x460 soft"). Parser yang sama dengan impor seed. Jika cocok lebih dari satu bahan (misalnya beda temper), tool mengembalikan daftar pilihan, bukan menebak.
+1. **Input ukuran fleksibel.** `material` menerima kode (`1100-H0-0.50x460-CC`), kode gudang lama (`BBC050-0460DL`), atau teks ("0,5 x 460", "0.50x460 soft"). Parser yang sama dengan impor seed. Kode tanpa akhiran jenis cor (`1100-H0-0.50x460`) cocok dengan versi CC dan DC sekaligus. Jika cocok lebih dari satu bahan (misalnya beda temper atau beda CC/DC), tool mengembalikan daftar pilihan, bukan menebak.
 2. **Keluaran ringkas.** Satu kalimat ringkasan + data terstruktur (`Response::structured`). Maksimum 200 baris; jika lebih, tampilkan 200 teratas dan jumlah totalnya.
 3. **Selalu ada tanggal data** (`as_of`) dan satuan di setiap angka.
 4. **Validasi input** dengan `$request->validate()`; pesan error dalam bahasa Indonesia yang menyebut apa yang salah ("Gudang 'A4' tidak ada. Pilihan: AA, A3, A3-MKD, BLG.").
@@ -521,9 +521,18 @@ Keluaran: seperti tool pembuatnya, ditambah `changes` (daftar perubahan: nilai l
 
 ### `list_my_drafts` (permission `mcp.write`: super user dan administrator)
 
-Hanya-baca. Tanpa `doc_no`: daftar draft order dan draft kiriman buatan Claude yang belum disimpan manusia (maksimal 50 terbaru per jenis), berisi nomor draft, referensi (kontrak atau nomor invoice), supplier, tanggal, jumlah baris, total kg, waktu dibuat, pembuatnya, dan tautan ke ERP. `type` (`purchase_order` atau `shipment`) menyaring jenisnya. Draft yang sudah disimpan manusia, draft manual, dan dokumen final tidak ikut terdaftar.
+Hanya-baca. Nama tool dipertahankan walau cakupannya sudah lebih luas.
 
-Dengan `doc_no`: satu dokumen lengkap (header dan semua baris, termasuk harga untuk order), apa pun statusnya, lengkap dengan `editable_by_claude` dan alasannya bila tidak. Inilah dasar mencocokkan PDF dengan draft: Claude membaca dokumen sumber, membandingkannya dengan hasil ini, dan melaporkan selisih; tidak ada tool pembanding terpisah karena pembacaan PDF memang ada di Claude. Perbaikan tetap lewat `update_*_draft` dan atas persetujuan pengguna.
+| Input | Keterangan |
+|---|---|
+| `scope` | `claude` (bawaan): hanya draft order dan kiriman buatan Claude yang belum disimpan manusia. `all`: dokumen apa pun pembuatnya |
+| `type` | `purchase_order`, `shipment`, `receipt` (penerimaan), `issue` (pengeluaran), `transfer`, `adjustment` (penyesuaian). Kosong berarti semua yang berlaku |
+| `status` | Hanya dengan `scope` = `all`: `draft` (bawaan), `posted` (final), `void` (batal), atau `all` |
+| `doc_no` | Nomor draft atau nomor final. Bila diisi, tampil satu dokumen lengkap |
+
+Tanpa `doc_no`: daftar dokumen (maksimal 30 terbaru per jenis, `total_documents` dan `truncated` menyebut jumlah sebenarnya) berisi nomor, status, referensi (kontrak, nomor invoice, surat jalan, divisi, atau jenis penyesuaian), supplier, gudang, tanggal, jumlah baris, total kg, `origin` (`claude` atau `manual`), `editable_by_claude`, waktu dibuat, pembuat, dan tautan ke ERP. Penerimaan, pengeluaran, transfer, dan penyesuaian tidak punya penanda Claude, sehingga hanya terbaca dengan `scope` = `all` dan selalu `editable_by_claude` = false.
+
+Dengan `doc_no`: satu dokumen lengkap (header dan semua baris, termasuk harga untuk order), apa pun jenis dan statusnya, lengkap dengan `editable_by_claude` dan alasannya bila tidak. Inilah dasar mencocokkan PDF dengan dokumen: Claude membaca dokumen sumber, membandingkannya dengan hasil ini, dan melaporkan selisih; tidak ada tool pembanding terpisah karena pembacaan PDF memang ada di Claude. Perbaikan draft order dan kiriman tetap lewat `update_*_draft` dan atas persetujuan pengguna.
 
 ### `delete_draft` (permission `mcp.write`: super user dan administrator)
 
@@ -635,7 +644,7 @@ Tes wajib:
 - [ ] `update_purchase_order_draft` dan `update_shipment_draft` tidak terlihat dan ditolak untuk level user; terlihat untuk super user dan administrator
 - [ ] `update_*_draft` hanya mengubah isian yang dikirim, menolak dokumen final, draft manual, dan draft yang sudah disimpan manusia, dan mencatat nilai lama dan baru di audit
 - [ ] `create_purchase_order_draft` memberi peringatan untuk harga kosong, jumlah tampak ton, harga tampak per kg, ETD sebelum tanggal order, dan mata uang berbeda dari default supplier
-- [ ] `list_my_drafts` hanya mendaftar draft buatan Claude yang belum disimpan manusia, dan dengan `doc_no` menampilkan dokumen lengkap beserta `editable_by_claude`
+- [ ] `list_my_drafts` bawaannya hanya mendaftar draft order dan kiriman buatan Claude yang belum disimpan manusia; dengan `scope` = `all` membaca semua jenis dokumen (termasuk penerimaan, pengeluaran, transfer, penyesuaian) dan semua status; dengan `doc_no` menampilkan dokumen lengkap beserta `editable_by_claude`
 - [ ] `delete_draft` menghapus draft beserta barisnya dan mencatatnya di audit; menolak dokumen final, draft manual, dan draft yang sudah disimpan manusia; dibatasi 20 per jam
 - [ ] `list_my_drafts` dan `delete_draft` tidak terlihat dan ditolak untuk level user
 - [ ] `po_reconciliation` menjumlah dikirim, dalam perjalanan, diterima, dan sisa per kontrak, serta menandai kontrak yang diterima atau dikirim melebihi order

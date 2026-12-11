@@ -10,7 +10,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
- * Tombol melayang AI Help dan panel tanya-jawab di sisi kanan.
+ * Tombol melayang Bantuan dan panel tanya-jawab di sisi kanan.
  * Percakapan disimpan di session supaya tidak hilang saat pindah halaman.
  */
 class AiHelp extends Component
@@ -88,6 +88,7 @@ class AiHelp extends Component
     public function render()
     {
         return view('livewire.ai-help', [
+            'assistantName' => AiHelpAssistant::personaName(),
             'suggestions' => [
                 'Bagaimana cara mencatat penerimaan bahan?',
                 'Kenapa pemakaian saya ditolak karena stok tidak cukup?',

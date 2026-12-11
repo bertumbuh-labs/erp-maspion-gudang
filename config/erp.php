@@ -9,10 +9,13 @@ return [
     'admin_initial_password' => env('ADMIN_INITIAL_PASSWORD'),
 
     /*
-    | Data contoh untuk dashboard selama tabel transaksi belum ada.
-    | Hanya boleh menyala di lingkungan pengembangan (docs 02 bagian 6, butir 12).
+    | Database yang bisa dipilih lewat `php artisan db:switch`. `dev` adalah salinan produksi
+    | untuk demo dan percobaan, supaya transaksi percobaan tidak mengotori data asli.
     */
-    'dashboard_sample_data' => (bool) env('DASHBOARD_SAMPLE_DATA', false),
+    'databases' => [
+        'prod' => env('DB_NAME_PROD', 'erp_logamjawa'),
+        'dev' => env('DB_NAME_DEV', 'erp_logamjawa_dev'),
+    ],
 
     'login' => [
         'max_attempts' => 5,
@@ -25,7 +28,7 @@ return [
     ],
 
     /*
-    | AI Help: batas pemakaian per user dan ukuran percakapan yang dikirim ke model.
+    | Bantuan: batas pemakaian per user dan ukuran percakapan yang dikirim ke model.
     */
     'ai_help' => [
         'knowledge_path' => base_path('knowlegde'),
@@ -43,8 +46,8 @@ return [
     */
     'company' => [
         'name' => 'PT Maspion',
-        'address' => '38-40 Kembang Jepun Street, Nyamplungan, Pabean Cantikan, Surabaya 60263, East Java, Indonesia',
-        'phone' => '+62-31-3530333, 3531445, 3541040',
+        'address' => 'Sawo Tratap, Jl. Raya Taman Asri, Dusun Sawo, Sawotratap, Sidoarjo, Kabupaten Sidoarjo, Jawa Timur 61256',
+        'phone' => '(031) 8531531',
         'email' => 'marketing@logamjawa.com',
         'logo' => storage_path('app/public/PT_MASPION_9f405975fa.webp'),
         'brand_red' => 'E31E24',

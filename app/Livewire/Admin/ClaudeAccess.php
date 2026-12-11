@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use App\Models\AuditLog;
 use App\Models\McpLog;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -49,6 +50,7 @@ class ClaudeAccess extends Component
         }
 
         $user->givePermissionTo(self::PERMISSION);
+        AuditLog::record('update', $user, ['akses_claude' => false], ['akses_claude' => true]);
 
         $this->dispatch('toast', message: "{$user->name} sekarang bisa memakai Claude.");
     }
@@ -69,6 +71,7 @@ class ClaudeAccess extends Component
         }
 
         $user->revokePermissionTo(self::PERMISSION);
+        AuditLog::record('update', $user, ['akses_claude' => true], ['akses_claude' => false]);
         $revoked = $this->revokeSessionsOf($user);
 
         $this->dispatch('toast', message: "Akses Claude {$user->name} dicabut ({$revoked} sesi diputus).");

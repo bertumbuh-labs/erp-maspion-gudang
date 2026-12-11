@@ -19,7 +19,7 @@ class ResetMasterData extends Command
      */
     public const TABLES = [
         'md_product_aliases', 'md_product_components', 'md_product_divisions', 'md_material_stock_params',
-        'md_products', 'md_materials', 'md_machines', 'md_product_categories', 'md_divisions',
+        'md_products', 'md_materials', 'md_machines', 'md_product_categories', 'md_division_warehouse', 'md_divisions',
         'md_suppliers', 'md_alloys', 'md_tempers',
     ];
 
@@ -88,7 +88,21 @@ class ResetMasterData extends Command
             return self::SUCCESS;
         }
 
-        DB::statement('TRUNCATE '.implode(', ', $tables).' RESTART IDENTITY CASCADE');
+        DB::transaction(function () use ($tables, $everything): void {
+            // Log audit dilindungi trigger TRUNCATE; hanya reset menyeluruh yang sengaja membukanya.
+            if ($everything) {
+                DB::statement("SELECT set_config('app.allow_audit_truncate', 'on', true)");
+            }
+
+            DB::statement('TRUNCATE '.implode(', ', $tables).' RESTART IDENTITY CASCADE');
+
+            DB::table('trx_audit_logs')->insert([
+                'action' => 'reset',
+                'table_name' => $everything ? 'master+transaksi' : 'master',
+                'new_values' => json_encode(['tabel' => $tables]),
+                'created_at' => now(),
+            ]);
+        });
 
         $this->info($everything
             ? 'Master dan seluruh transaksi dikosongkan. User, role, gudang, dan riwayat login tetap ada.'

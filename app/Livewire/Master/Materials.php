@@ -114,7 +114,7 @@ class Materials extends Component
 
         $validated = $this->validate([
             'form' => ['required', 'in:'.implode(',', array_column(MaterialForm::cases(), 'value'))],
-            'cast_type' => ['nullable', 'in:CC,DC'],
+            'cast_type' => [$this->mustChooseCastType() ? 'required' : 'nullable', 'in:CC,DC'],
             'alloy_id' => ['required', 'exists:md_alloys,id'],
             'temper_id' => ['required', 'exists:md_tempers,id'],
             'thickness_mm' => ['required', 'numeric', 'gt:0', 'max:999.99'],
@@ -125,7 +125,7 @@ class Materials extends Component
             'legacy_codes' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ], [], [
-            'thickness_mm' => 'tebal', 'diameter_mm' => 'diameter', 'width_mm' => 'lebar',
+            'cast_type' => 'jenis cor', 'thickness_mm' => 'tebal', 'diameter_mm' => 'diameter', 'width_mm' => 'lebar',
             'length_mm' => 'panjang', 'weight_per_piece_kg' => 'berat per lembar', 'legacy_codes' => 'kode lama gudang',
         ]);
 
@@ -149,6 +149,12 @@ class Materials extends Component
 
         if ($duplicate = Material::findDuplicate($data, $this->editingId)) {
             $this->addError('duplicate', "Bahan ini sudah ada: {$duplicate->display_name} ({$duplicate->code}).");
+
+            return;
+        }
+
+        if ($twin = Material::findUntypedTwin($data, $this->editingId)) {
+            $this->addError('duplicate', "Sudah ada bahan yang sama tanpa jenis cor: {$twin->display_name} ({$twin->code}). Isi jenis cornya di bahan itu, jangan buat bahan baru.");
 
             return;
         }
@@ -223,6 +229,19 @@ class Materials extends Component
     }
 
     /**
+     * Jenis cor wajib dipilih untuk bahan baru. Bahan lama yang jenis cornya masih kosong
+     * boleh tetap kosong sampai jenisnya diketahui.
+     */
+    private function mustChooseCastType(): bool
+    {
+        if (! $this->editingId) {
+            return true;
+        }
+
+        return Material::whereKey($this->editingId)->whereNotNull('cast_type')->exists();
+    }
+
+    /**
      * Pratinjau kode, nama, dan berat sebelum disimpan.
      *
      * @return array{code: string, name: string, weight: ?float}|null
@@ -250,8 +269,8 @@ class Materials extends Component
         }
 
         return [
-            'code' => MaterialSpec::code($formType, $alloy->code, $temper->code, $thickness, $diameter, $width, $length),
-            'name' => MaterialSpec::displayName($formType, $alloy->code, $temper->code, $thickness, $diameter, $width, $length),
+            'code' => MaterialSpec::code($formType, $alloy->code, $temper->code, $thickness, $diameter, $width, $length, CastType::tryFrom($this->cast_type)),
+            'name' => MaterialSpec::displayName($formType, $alloy->code, $temper->code, $thickness, $diameter, $width, $length, CastType::tryFrom($this->cast_type)),
             'weight' => MaterialSpec::weightPerPiece($formType, (float) $alloy->density, $thickness, $diameter, $width, $length),
         ];
     }
@@ -264,6 +283,7 @@ class Materials extends Component
             'materials' => $this->materials(),
             'forms' => MaterialForm::cases(),
             'casts' => CastType::cases(),
+            'castTypeRequired' => $this->mustChooseCastType(),
             'alloys' => Alloy::active()->orderBy('code')->get(),
             'tempers' => Temper::active()->orderBy('code')->get(),
             'warehouses' => Warehouse::active()->orderBy('code')->get(),

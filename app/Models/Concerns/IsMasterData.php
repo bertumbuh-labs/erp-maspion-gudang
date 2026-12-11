@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 trait IsMasterData
 {
-    use SoftDeletes, TracksAuthor;
+    use Audited, SoftDeletes, TracksAuthor;
 
     /**
      * Relasi yang menandakan master ini sudah dipakai, dicek berdasarkan ada tidaknya baris.

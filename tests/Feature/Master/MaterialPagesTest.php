@@ -40,8 +40,8 @@ function fillCircle($component, Alloy $alloy, Temper $temper, string $thickness 
 
 it('menampilkan pratinjau kode dan berat sebelum disimpan', function () {
     fillCircle(Livewire::test(Materials::class), $this->alloy, $this->temper)
-        ->assertSee('0,70 × 195 · 1100 H0')
-        ->assertSee('1100-H0-0.70x195')
+        ->assertSee('0,70 × 195 · 1100 H0 · CC')
+        ->assertSee('1100-H0-0.70x195-CC')
         ->assertSee('0,0564 kg');
 });
 
@@ -51,7 +51,7 @@ it('menyimpan bahan circle dengan kode dan berat otomatis', function () {
         ->assertHasNoErrors();
 
     $material = Material::first();
-    expect($material->code)->toBe('1100-H0-0.70x195')
+    expect($material->code)->toBe('1100-H0-0.70x195-CC')
         ->and((float) $material->weight_per_piece_kg)->toBe(0.0564);
 });
 
@@ -59,6 +59,7 @@ it('menyimpan coil dengan lebar strip tanpa berat per lembar', function () {
     Livewire::test(Materials::class)
         ->call('create')
         ->set('form', 'coil')
+        ->set('cast_type', 'CC')
         ->set('alloy_id', $this->alloy->id)
         ->set('temper_id', $this->temper->id)
         ->set('thickness_mm', '0.5')
@@ -67,7 +68,71 @@ it('menyimpan coil dengan lebar strip tanpa berat per lembar', function () {
         ->assertHasNoErrors();
 
     $coil = Material::first();
-    expect($coil->code)->toBe('1100-H0-0.50xW110-COIL')->and($coil->weight_per_piece_kg)->toBeNull();
+    expect($coil->code)->toBe('1100-H0-0.50xW110-COIL-CC')->and($coil->weight_per_piece_kg)->toBeNull();
+});
+
+it('mewajibkan jenis cor untuk bahan baru', function () {
+    Livewire::test(Materials::class)
+        ->call('create')
+        ->set('form', 'circle')
+        ->set('alloy_id', $this->alloy->id)
+        ->set('temper_id', $this->temper->id)
+        ->set('thickness_mm', '0.75')
+        ->set('diameter_mm', '400')
+        ->call('save')
+        ->assertHasErrors(['cast_type' => 'required']);
+
+    expect(Material::count())->toBe(0);
+});
+
+it('menyimpan bahan DC walaupun bahan CC dengan ukuran sama sudah ada', function () {
+    fillCircle(Livewire::test(Materials::class), $this->alloy, $this->temper, '0.75', '400')->call('save')->assertHasNoErrors();
+
+    fillCircle(Livewire::test(Materials::class), $this->alloy, $this->temper, '0.75', '400')
+        ->set('cast_type', 'DC')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Material::orderBy('id')->pluck('code')->all())->toBe(['1100-H0-0.75x400-CC', '1100-H0-0.75x400-DC']);
+});
+
+it('menolak bahan baru bila bahan yang sama tanpa jenis cor sudah ada', function () {
+    $untyped = Material::factory()->create([
+        'alloy_id' => $this->alloy->id, 'temper_id' => $this->temper->id,
+        'thickness_mm' => 0.75, 'diameter_mm' => 400, 'cast_type' => null,
+    ]);
+
+    fillCircle(Livewire::test(Materials::class), $this->alloy, $this->temper, '0.75', '400')
+        ->call('save')
+        ->assertHasErrors('duplicate')
+        ->assertSee('tanpa jenis cor')
+        ->assertSee($untyped->code);
+
+    expect(Material::count())->toBe(1);
+});
+
+it('mengizinkan bahan lama yang jenis cornya kosong tetap kosong saat diedit, dan mengisinya kemudian', function () {
+    $untyped = Material::factory()->create([
+        'alloy_id' => $this->alloy->id, 'temper_id' => $this->temper->id,
+        'thickness_mm' => 0.75, 'diameter_mm' => 400, 'cast_type' => null,
+    ]);
+
+    Livewire::test(Materials::class)
+        ->call('edit', $untyped->id)
+        ->set('notes', 'diperiksa gudang')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($untyped->fresh()->code)->toBe('1100-H0-0.75x400');
+
+    Livewire::test(Materials::class)
+        ->call('edit', $untyped->id)
+        ->set('cast_type', 'DC')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($untyped->fresh()->code)->toBe('1100-H0-0.75x400-DC')
+        ->and($untyped->fresh()->display_name)->toBe('0,75 × 400 · 1100 H0 · DC');
 });
 
 it('mewajibkan ukuran sesuai bentuk', function () {
@@ -88,7 +153,7 @@ it('menolak spesifikasi kembar dengan pesan yang menunjuk bahan lama', function 
     fillCircle(Livewire::test(Materials::class), $this->alloy, $this->temper)
         ->call('save')
         ->assertHasErrors('duplicate')
-        ->assertSee('1100-H0-0.70x195');
+        ->assertSee('1100-H0-0.70x195-CC');
 
     expect(Material::count())->toBe(1);
 });

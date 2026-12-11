@@ -18,7 +18,8 @@ $matrix = [
     'adjustment.post' => ['user' => false, 'super_user' => true, 'administrator' => true],
     'po.close' => ['user' => false, 'super_user' => true, 'administrator' => true],
     'period.reopen' => ['user' => false, 'super_user' => false, 'administrator' => true],
-    'user.manage' => ['user' => false, 'super_user' => false, 'administrator' => true],
+    // super_user hanya boleh mengelola akun level user dan akunnya sendiri (dibatasi di UserAccounts).
+    'user.manage' => ['user' => false, 'super_user' => true, 'administrator' => true],
     'audit.view' => ['user' => false, 'super_user' => false, 'administrator' => true],
     'settings.manage' => ['user' => false, 'super_user' => false, 'administrator' => true],
     // user dan super_user diberi mcp.use per orang oleh administrator, bukan lewat role.

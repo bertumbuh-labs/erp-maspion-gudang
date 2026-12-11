@@ -8,7 +8,8 @@
     $inputClasses = 'w-full rounded-control border bg-sheet px-3 type-body text-graphite disabled:bg-ingot disabled:text-mill '.($error ? 'border-critical' : 'border-rule');
 @endphp
 
-<div>
+{{-- Catatan biasanya panjang, jadi selalu mengisi satu baris penuh di grid header. --}}
+<div @class(['sm:col-span-2 lg:col-span-3' => $type === 'textarea' && ! $hideLabel])>
     @unless ($hideLabel)
         <label for="{{ $id }}" class="mb-1 block type-body font-semibold">{{ $field['label'] }}@if ($required) <x-required-mark />@endif</label>
     @endunless
@@ -46,7 +47,7 @@
     @elseif ($type === 'textarea')
         <textarea
             id="{{ $id }}"
-            rows="2"
+            rows="3"
             wire:model="{{ $model }}"
             @disabled($disabled)
             @if ($hideLabel) aria-label="{{ $field['label'] }}" @endif
@@ -54,34 +55,66 @@
             @if ($required) aria-required="true" @endif
             class="py-2 {{ $inputClasses }}"
         ></textarea>
+    @elseif ($type === 'number')
+        @php
+            $nonNegative = collect((array) ($field['rules'] ?? []))->contains(fn ($rule) => is_string($rule) && preg_match('/^(min:(0|[1-9]\d*)|gt:\d+)$/', $rule));
+        @endphp
+        {{-- Angka berformat Indonesia (1.245,5). Server tetap menerima nilai mentah, lihat x-decimal-field. --}}
+        @if ($live)
+            <x-decimal-field
+                :id="$id"
+                :step="$field['step'] ?? null"
+                :min="$nonNegative ? 0 : null"
+                :disabled="$disabled ? true : null"
+                :aria-label="$hideLabel ? $field['label'] : null"
+                :aria-invalid="$error ? 'true' : null"
+                :aria-required="$required ? 'true' : null"
+                :class="'h-10 text-right num '.$inputClasses"
+                wire:model.blur="{{ $model }}"
+            />
+        @else
+            <x-decimal-field
+                :id="$id"
+                :step="$field['step'] ?? null"
+                :min="$nonNegative ? 0 : null"
+                :disabled="$disabled ? true : null"
+                :aria-label="$hideLabel ? $field['label'] : null"
+                :aria-invalid="$error ? 'true' : null"
+                :aria-required="$required ? 'true' : null"
+                :class="'h-10 text-right num '.$inputClasses"
+                wire:model="{{ $model }}"
+            />
+        @endif
     @else
         @if ($live)
             <input
                 id="{{ $id }}"
-                type="{{ $type === 'number' ? 'number' : ($type === 'date' ? 'date' : 'text') }}"
-                @if ($type === 'number') step="{{ $field['step'] ?? 'any' }}" inputmode="decimal" @endif
+                type="{{ $type === 'date' ? 'date' : 'text' }}"
                 wire:model.blur="{{ $model }}"
                 @disabled($disabled)
                 autocomplete="off"
                 @if ($hideLabel) aria-label="{{ $field['label'] }}" @endif
                 @if ($error) aria-invalid="true" @endif
                 @if ($required) aria-required="true" @endif
-                class="h-10 {{ $inputClasses }} {{ $type === 'number' ? 'text-right num' : '' }}"
+                class="h-10 {{ $inputClasses }}"
             >
         @else
             <input
                 id="{{ $id }}"
-                type="{{ $type === 'number' ? 'number' : ($type === 'date' ? 'date' : 'text') }}"
-                @if ($type === 'number') step="{{ $field['step'] ?? 'any' }}" inputmode="decimal" @endif
+                type="{{ $type === 'date' ? 'date' : 'text' }}"
                 wire:model="{{ $model }}"
                 @disabled($disabled)
                 autocomplete="off"
                 @if ($hideLabel) aria-label="{{ $field['label'] }}" @endif
                 @if ($error) aria-invalid="true" @endif
                 @if ($required) aria-required="true" @endif
-                class="h-10 {{ $inputClasses }} {{ $type === 'number' ? 'text-right num' : '' }}"
+                class="h-10 {{ $inputClasses }}"
             >
         @endif
+    @endif
+
+    @if (! empty($field['suffix']))
+        <p @class(['mt-0.5 text-right type-small', 'text-watch' => $field['suffixWarning'] ?? false])>{{ $field['suffix'] }}</p>
     @endif
 
     @if (! $hideLabel && ! empty($field['hint']))

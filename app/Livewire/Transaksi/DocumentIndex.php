@@ -118,7 +118,12 @@ abstract class DocumentIndex extends Component
 
     private function isTextColumn(string $column): bool
     {
-        return in_array($column, ['contract_no', 'shipment_ref', 'container_no', 'source', 'type'], true);
+        return in_array($column, ['contract_no', 'shipment_ref', 'container_no', 'vessel_name', 'delivery_note_no', 'source', 'type'], true);
+    }
+
+    protected function canCreate(): bool
+    {
+        return (bool) auth()->user()?->can('trx.create');
     }
 
     public function render()
@@ -131,6 +136,7 @@ abstract class DocumentIndex extends Component
             'title' => $this->pageTitle(),
             'columns' => $this->columns(),
             'documents' => $documents,
+            'canCreate' => $this->canCreate(),
             'prefix' => $this->routePrefix(),
             'statuses' => DocumentStatus::cases(),
             'sortBy' => $this->activeSortBy(),

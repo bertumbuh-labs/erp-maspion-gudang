@@ -4,6 +4,7 @@ namespace App\Livewire\Transaksi;
 
 use App\Enums\ReceiptSource;
 use App\Enums\StockStatus;
+use App\Livewire\Concerns\OffersFinalExports;
 use App\Models\Receipt;
 use App\Models\Setting;
 use App\Models\Shipment;
@@ -16,6 +17,11 @@ use Illuminate\Support\Facades\DB;
  */
 class ReceiptForm extends DocumentForm
 {
+    use OffersFinalExports;
+
+    /** Batas pilihan baris PO yang belum dipilih, supaya daftar tetap ringan. */
+    private const PO_LINE_OPTION_LIMIT = 300;
+
     protected function modelClass(): string
     {
         return Receipt::class;
@@ -108,7 +114,7 @@ class ReceiptForm extends DocumentForm
                 $notes[] = 'Packing list: '.$this->kg($packing);
 
                 if (filled($line['received_kg'] ?? null) && $packing > 0) {
-                    $variance = ($this->kgFromInput($line['received_kg']) - $packing) / $packing * 100;
+                    $variance = ($this->weightKgOf($line, 'received_kg', true) - $packing) / $packing * 100;
                     $tolerance = Setting::number('receipt_variance_pct', 1);
                     $notes[] = sprintf('Selisih %s%%%s', number_format($variance, 2, ',', '.'), abs($variance) > $tolerance ? ', melebihi toleransi '.number_format($tolerance, 2, ',', '.').'%' : '');
                 }
@@ -189,13 +195,19 @@ class ReceiptForm extends DocumentForm
         $warehouseId = (int) $this->header['warehouse_id'];
         $selected = (int) ($this->header['shipment_id'] ?? 0);
 
-        return Shipment::query()->with('supplier')
-            ->where(function ($query) use ($warehouseId, $selected): void {
-                $query->where(fn ($inner) => $inner->posted()->whereHas('lines', fn ($lines) => $lines->where('warehouse_id', $warehouseId)))
-                    ->orWhere('id', $selected);
-            })
-            ->when(filled($this->header['supplier_id'] ?? null), fn ($query) => $query->where('supplier_id', (int) $this->header['supplier_id']))
-            ->orderByDesc('doc_date')->limit(100)->get()
+        $supplierId = filled($this->header['supplier_id'] ?? null) ? (int) $this->header['supplier_id'] : null;
+
+        $chosen = Shipment::query()->with('supplier')->whereKey($selected)
+            ->when($supplierId !== null, fn ($query) => $query->where('supplier_id', $supplierId))
+            ->get();
+
+        $open = Shipment::query()->with('supplier')
+            ->posted()->whereHas('lines', fn ($lines) => $lines->where('warehouse_id', $warehouseId))
+            ->whereKeyNot($selected)
+            ->when($supplierId !== null, fn ($query) => $query->where('supplier_id', $supplierId))
+            ->orderByDesc('doc_date')->limit(100)->get();
+
+        return $chosen->concat($open)->sortByDesc('doc_date')
             ->mapWithKeys(fn (Shipment $shipment) => [$shipment->id => $shipment->shipment_ref.' · '.$shipment->supplier->code.' · '.$shipment->doc_no])
             ->all();
     }
@@ -216,7 +228,8 @@ class ReceiptForm extends DocumentForm
     }
 
     /**
-     * Baris PO milik supplier yang masih punya sisa, ditambah yang sedang terpilih.
+     * Baris PO milik supplier yang masih punya sisa, ditambah yang sedang terpilih. Baris yang sudah
+     * dipilih selalu ikut walau di luar batas jumlah pilihan, supaya kolom tidak tampil kosong.
      *
      * @return array<int, string>
      */
@@ -227,11 +240,21 @@ class ReceiptForm extends DocumentForm
         }
 
         $selected = collect($this->lines)->pluck('po_line_id')->filter()->map(fn ($id) => (int) $id)->all();
+        $supplierId = (int) $this->header['supplier_id'];
 
-        return DB::table('vw_open_orders')
-            ->where('supplier_id', (int) $this->header['supplier_id'])
-            ->where(fn ($query) => $query->where('open_kg', '>', 0)->orWhereIn('po_line_id', $selected))
-            ->orderBy('contract_no')->orderBy('line_no')->limit(300)->get()
+        $chosen = DB::table('vw_open_orders')
+            ->where('supplier_id', $supplierId)
+            ->whereIn('po_line_id', $selected)
+            ->get();
+
+        $open = DB::table('vw_open_orders')
+            ->where('supplier_id', $supplierId)
+            ->where('open_kg', '>', 0)
+            ->whereNotIn('po_line_id', $selected)
+            ->orderBy('contract_no')->orderBy('line_no')->limit(self::PO_LINE_OPTION_LIMIT)->get();
+
+        return $chosen->concat($open)
+            ->sortBy([['contract_no', 'asc'], ['line_no', 'asc']])
             ->mapWithKeys(fn (object $row) => [$row->po_line_id => $row->contract_no.' #'.$row->line_no.' · '.$row->material_name.' · sisa '.$this->unit()->formatWithSymbol((float) $row->open_kg)])
             ->all();
     }

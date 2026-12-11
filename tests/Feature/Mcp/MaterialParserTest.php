@@ -45,6 +45,19 @@ it('menemukan bahan yang sama dari berbagai penulisan', function (string $text) 
     'kode dengan awalan jenis cor' => 'CC-1100-H0-0.50x460 circle',
 ]);
 
+it('menemukan bahan CC dan DC lewat kode, dan kode tanpa akhiran mengembalikan keduanya', function () {
+    $soft460Dc = Material::factory()->create([
+        'alloy_id' => $this->soft460->alloy_id, 'temper_id' => $this->soft460->temper_id, 'thickness_mm' => 0.5,
+        'diameter_mm' => 460, 'cast_type' => 'DC',
+    ]);
+
+    expect($this->soft460->code)->toBe('1100-H0-0.50x460-CC')
+        ->and($soft460Dc->code)->toBe('1100-H0-0.50x460-DC')
+        ->and(MaterialParser::match('1100-H0-0.50x460-CC')->pluck('id')->all())->toBe([$this->soft460->id])
+        ->and(MaterialParser::match('1100-h0-0.50x460-dc')->pluck('id')->all())->toBe([$soft460Dc->id])
+        ->and(MaterialParser::match('1100-H0-0.50x460')->pluck('id')->all())->toEqualCanonicalizing([$this->soft460->id, $soft460Dc->id]);
+});
+
 it('mengembalikan semua pilihan bila tulisan ambigu, tidak menebak', function () {
     $found = MaterialParser::match('0,5 x 460 circle');
 

@@ -67,7 +67,7 @@ it('menampilkan halaman persetujuan berbahasa Indonesia untuk user yang sudah lo
             'code_challenge_method' => 'S256',
         ]))
         ->assertOk()
-        ->assertSee('Izinkan Claude membaca data ERP Gudang Bahan?')
+        ->assertSee('Izinkan Claude membaca data ERP Logam Jawa?')
         ->assertSee('Claude tidak bisa mengubah data apa pun.')
         ->assertSee('Budi Gudang');
 });

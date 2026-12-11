@@ -41,10 +41,50 @@ final class Fmt
         return WeightUnit::current()->format($kg, $kgPrecision);
     }
 
+    /**
+     * Total atau saldo yang bukan angka satu baris: mengikuti kg atau ton. Bila user memilih lembar,
+     * totalnya tetap kg dan satuannya ditulis di belakang angka karena judul kolomnya "(lembar)".
+     */
+    public static function weightTotal(float $kg, int $kgPrecision = 0): string
+    {
+        $unit = WeightUnit::current();
+
+        return $unit->isPieces() ? self::signed($kg, $kgPrecision).' kg' : $unit->format($kg, $kgPrecision);
+    }
+
     /** Judul kolom atau isian berat. "Stok good (kg)" menjadi "Stok good (ton)" bila user memilih ton. */
     public static function weightLabel(string $label): string
     {
         return WeightUnit::current()->relabel($label);
+    }
+
+    /**
+     * Judul kolom berat yang berisi satu bahan per baris. "Stok good (kg)" menjadi "Stok good (lembar)"
+     * bila user memilih lembar, dan "(ton)" bila memilih ton.
+     */
+    public static function weightRowLabel(string $label): string
+    {
+        return WeightUnit::current()->relabelForRows($label);
+    }
+
+    /**
+     * Berat satu baris bahan, untuk sel tabel. Bila user memilih lembar dan bahannya punya berat per
+     * lembar, hasilnya jumlah lembar (dibulatkan). Bahan tanpa rumus tetap kg, dengan satuan di belakang
+     * angka supaya jelas. Total dan angka gabungan beberapa bahan tidak lewat sini, tetap kg atau ton.
+     */
+    public static function weightRowNumber(float $kg, ?float $perPieceKg, int $kgPrecision = 0): string
+    {
+        $unit = WeightUnit::current();
+
+        if (! $unit->isPieces()) {
+            return $unit->format($kg, $kgPrecision);
+        }
+
+        if ($perPieceKg === null || $perPieceKg <= 0) {
+            return self::signed($kg, $kgPrecision).' kg';
+        }
+
+        return self::signed((float) (int) round($kg / $perPieceKg), 0);
     }
 
     /** Daya tahan: bulan, 1 desimal. Contoh: 4,5 bln */

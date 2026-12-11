@@ -4,8 +4,7 @@ namespace App\Livewire\Transaksi;
 
 use App\Livewire\Concerns\HandlesWeightUnit;
 use App\Models\Warehouse;
-use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\DB;
+use App\Services\Stock\StockOverviewReport;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -21,13 +20,7 @@ class StockOverview extends Component
     use HandlesWeightUnit;
     use WithPagination;
 
-    public const STATUSES = [
-        'kritis' => ['critical', 'Kritis'],
-        'waspada' => ['watch', 'Waspada'],
-        'aman' => ['ok', 'Aman'],
-        'riwayat_kurang' => ['neutral', 'Riwayat kurang'],
-        'tidak_dihitung' => ['neutral', 'Tidak dihitung'],
-    ];
+    public const STATUSES = StockOverviewReport::STATUSES;
 
     #[Url(as: 'cari')]
     public string $search = '';
@@ -60,25 +53,30 @@ class StockOverview extends Component
         abort_unless(auth()->user()?->can('trx.view'), 403);
 
         return view('livewire.transaksi.stock-overview', [
-            'rows' => $this->query()->paginate(50),
+            'rows' => app(StockOverviewReport::class)->query($this->warehouse, $this->status, $this->showEmpty, $this->search)->paginate(50),
             'warehouses' => Warehouse::query()->active()->orderBy('code')->get(['id', 'code']),
             'statuses' => self::STATUSES,
+            'exportUrls' => $this->exportUrls(),
         ])->title('Stok');
     }
 
-    private function query(): Builder
+    /**
+     * Tautan unduhan PDF dan Excel dengan filter yang sedang tampil.
+     *
+     * @return list<array{label: string, url: string, icon: string}>
+     */
+    private function exportUrls(): array
     {
-        return DB::table('vw_stock_runway')
-            ->when(ctype_digit($this->warehouse), fn (Builder $query) => $query->where('warehouse_id', (int) $this->warehouse))
-            ->when(array_key_exists($this->status, self::STATUSES), fn (Builder $query) => $query->where('status', $this->status))
-            ->when(! $this->showEmpty, fn (Builder $query) => $query->where(fn (Builder $inner) => $inner
-                ->where('stock_good_kg', '!=', 0)->orWhere('stock_reject_kg', '!=', 0)->orWhere('open_order_kg', '>', 0)))
-            ->when(trim($this->search) !== '', function (Builder $query): void {
-                foreach (preg_split('/\s+/', trim($this->search), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $token) {
-                    $like = '%'.$token.'%';
-                    $query->where(fn (Builder $inner) => $inner->where('material_code', 'ilike', $like)->orWhere('material_name', 'ilike', $like));
-                }
-            })
-            ->orderBy('warehouse_code')->orderBy('material_code');
+        $filters = array_filter([
+            'gudang' => $this->warehouse,
+            'status' => $this->status,
+            'cari' => trim($this->search),
+            'kosong' => $this->showEmpty ? '1' : '',
+        ], filled(...));
+
+        return [
+            ['label' => 'PDF', 'url' => route('trx.stock.pdf', $filters), 'icon' => 'file-text'],
+            ['label' => 'Excel', 'url' => route('trx.stock.excel', $filters), 'icon' => 'file-spreadsheet'],
+        ];
     }
 }

@@ -41,3 +41,23 @@ it('memindahkan isian dari satu satuan ke satuan lain', function () {
         ->and(WeightUnit::Kg->convertInputTo(WeightUnit::Kg, '400'))->toBe('400')
         ->and(WeightUnit::Kg->convertInputTo(WeightUnit::Ton, ''))->toBe('');
 });
+
+it('menghitung lembar dan kg dari berat per lembar', function () {
+    expect(WeightUnit::piecesFromKg(1000.0, 10.8))->toBe(93)
+        ->and(WeightUnit::piecesFromKg(1000.0, null))->toBeNull()
+        ->and(WeightUnit::piecesFromKg(1000.0, 0.0))->toBeNull()
+        ->and(WeightUnit::piecesFromKg(0.0, 10.8))->toBe(0)
+        ->and(WeightUnit::piecesFromKg(1.0, 10.8))->toBe(1)
+        ->and(WeightUnit::kgFromPieces(93, 10.8))->toBe(1004.4);
+});
+
+it('memperlakukan lembar seperti kg untuk angka yang bukan per baris bahan', function () {
+    expect(WeightUnit::Pieces->label())->toBe('lembar')
+        ->and(WeightUnit::Pieces->value)->toBe('pcs')
+        ->and(WeightUnit::Pieces->symbol())->toBe('kg')
+        ->and(WeightUnit::Pieces->formatWithSymbol(1245.0))->toBe('1.245 kg')
+        ->and(WeightUnit::Pieces->relabel('Total (kg)'))->toBe('Total (kg)')
+        ->and(WeightUnit::Pieces->relabelForRows('Berat (kg)'))->toBe('Berat (lembar)')
+        ->and(WeightUnit::Ton->relabelForRows('Berat (kg)'))->toBe('Berat (ton)')
+        ->and(WeightUnit::Pieces->inputToKg('400'))->toBe('400');
+});

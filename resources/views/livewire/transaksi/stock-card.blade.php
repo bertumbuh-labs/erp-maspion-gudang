@@ -33,7 +33,17 @@
             <p class="type-body text-mill">Pilih gudang dan bahan untuk melihat kartu stoknya.</p>
         </x-panel>
     @else
+        @php($perPiece = $selectedMaterial?->weight_per_piece_kg === null ? null : (float) $selectedMaterial->weight_per_piece_kg)
         <x-panel :title="$selectedMaterial?->display_name">
+            <div class="mb-4 flex flex-wrap items-center justify-end gap-2">
+                @foreach ($exportUrls as $link)
+                    <x-button :href="$link['url']">
+                        <x-icon :name="$link['icon']" />
+                        {{ $link['label'] }}
+                    </x-button>
+                @endforeach
+            </div>
+
             @if ($card['truncated'])
                 <p class="mb-3 type-small">Menampilkan 500 gerakan terakhir. Saldo awal sudah memuat gerakan sebelumnya. Persempit dengan tanggal untuk melihat yang lebih lama.</p>
             @endif
@@ -48,15 +58,15 @@
                             <th scope="col">Status</th>
                         @endif
                         <th scope="col">Keterangan</th>
-                        <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Masuk (kg)') }}</th>
-                        <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Keluar (kg)') }}</th>
-                        <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Saldo (kg)') }}</th>
+                        <th scope="col" class="text-right">{{ \App\Support\Fmt::weightRowLabel('Masuk (kg)') }}</th>
+                        <th scope="col" class="text-right">{{ \App\Support\Fmt::weightRowLabel('Keluar (kg)') }}</th>
+                        <th scope="col" class="text-right">{{ \App\Support\Fmt::weightRowLabel('Saldo (kg)') }}</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
                         <td colspan="{{ $stockStatus === 'all' ? 7 : 6 }}" class="text-mill">Saldo awal</td>
-                        <td class="num text-right font-semibold">{{ \App\Support\Fmt::weightNumber($card['opening'], 3) }}</td>
+                        <td class="num text-right font-semibold">{{ \App\Support\Fmt::weightTotal($card['opening'], 3) }}</td>
                     </tr>
                     @forelse ($card['rows'] as $row)
                         <tr wire:key="card-{{ $loop->index }}">
@@ -78,9 +88,9 @@
                                 <td @class(['text-critical' => $row['status'] === 'Reject'])>{{ $row['status'] }}</td>
                             @endif
                             <td class="type-small">{{ $row['note'] }}</td>
-                            <td class="num text-right">{{ $row['in'] === null ? '' : \App\Support\Fmt::weightNumber($row['in'], 3) }}</td>
-                            <td class="num text-right">{{ $row['out'] === null ? '' : \App\Support\Fmt::weightNumber($row['out'], 3) }}</td>
-                            <td @class(['num text-right font-semibold', 'text-critical' => $row['balance'] < 0])>{{ \App\Support\Fmt::weightNumber($row['balance'], 3) }}</td>
+                            <td class="num text-right">{{ $row['in'] === null ? '' : \App\Support\Fmt::weightRowNumber($row['in'], $perPiece, 3) }}</td>
+                            <td class="num text-right">{{ $row['out'] === null ? '' : \App\Support\Fmt::weightRowNumber($row['out'], $perPiece, 3) }}</td>
+                            <td @class(['num text-right font-semibold', 'text-critical' => $row['balance'] < 0])>{{ \App\Support\Fmt::weightRowNumber($row['balance'], $perPiece, 3) }}</td>
                         </tr>
                     @empty
                         <tr>
@@ -89,13 +99,13 @@
                     @endforelse
                     <tr>
                         <td colspan="{{ $stockStatus === 'all' ? 7 : 6 }}" class="font-semibold">Saldo akhir</td>
-                        <td @class(['num text-right font-semibold', 'text-critical' => $card['closing'] < 0])>{{ \App\Support\Fmt::weightNumber($card['closing'], 3) }}</td>
+                        <td @class(['num text-right font-semibold', 'text-critical' => $card['closing'] < 0])>{{ \App\Support\Fmt::weightTotal($card['closing'], 3) }}</td>
                     </tr>
                 </tbody>
             </x-table>
 
             @if ($stockStatus === 'all')
-                <p class="mt-3 type-small">Saldo akhir per status: Good {{ \App\Support\Fmt::weightNumber($card['closingByStatus']['good'], 3) }} · Reject {{ \App\Support\Fmt::weightNumber($card['closingByStatus']['reject'], 3) }}</p>
+                <p class="mt-3 type-small">Saldo akhir per status: Good {{ \App\Support\Fmt::weightTotal($card['closingByStatus']['good'], 3) }} · Reject {{ \App\Support\Fmt::weightTotal($card['closingByStatus']['reject'], 3) }}</p>
             @endif
         </x-panel>
     @endif

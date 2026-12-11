@@ -23,7 +23,15 @@
                 <input type="checkbox" wire:model.live="showEmpty" class="size-4">
                 Tampilkan bahan tanpa stok
             </label>
-            <p class="type-small ml-auto">{{ $rows->total() }} baris</p>
+            <div class="ml-auto flex flex-wrap items-center gap-2">
+                <p class="type-small mr-2">{{ $rows->total() }} baris</p>
+                @foreach ($exportUrls as $link)
+                    <x-button :href="$link['url']">
+                        <x-icon :name="$link['icon']" />
+                        {{ $link['label'] }}
+                    </x-button>
+                @endforeach
+            </div>
         </div>
 
         <x-table caption="Stok per gudang dan bahan">
@@ -31,27 +39,30 @@
                 <tr>
                     <th scope="col">Gudang</th>
                     <th scope="col">Bahan</th>
-                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Stok good (kg)') }}</th>
-                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Reject (kg)') }}</th>
-                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Order jalan (kg)') }}</th>
-                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightLabel('Rata-rata/bulan (kg)') }}</th>
+                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightRowLabel('Stok good (kg)') }}</th>
+                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightRowLabel('Reject (kg)') }}</th>
+                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightRowLabel('Order jalan (kg)') }}</th>
+                    <th scope="col" class="text-right">{{ \App\Support\Fmt::weightRowLabel('Rata-rata/bulan (kg)') }}</th>
                     <th scope="col" class="text-right">Ketahanan (bulan)</th>
                     <th scope="col">Status</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse ($rows as $row)
-                    @php [$level, $label] = $statuses[$row->status] ?? ['neutral', $row->status]; @endphp
+                    @php
+                        [$level, $label] = $statuses[$row->status] ?? ['neutral', $row->status];
+                        $perPiece = $row->weight_per_piece_kg === null ? null : (float) $row->weight_per_piece_kg;
+                    @endphp
                     <tr wire:key="stk-{{ $row->warehouse_id }}-{{ $row->material_id }}">
                         <td class="font-semibold">{{ $row->warehouse_code }}</td>
                         <td>
                             <a href="{{ route('trx.stock-card', ['gudang' => $row->warehouse_id, 'bahan' => $row->material_id]) }}" class="text-anodize underline">{{ $row->material_name }}</a>
                             <span class="block type-small">{{ $row->material_code }}</span>
                         </td>
-                        <td @class(['num text-right', 'font-semibold text-critical' => (float) $row->stock_good_kg < 0])>{{ \App\Support\Fmt::weightNumber((float) $row->stock_good_kg) }}</td>
-                        <td @class(['num text-right', 'text-critical' => (float) $row->stock_reject_kg < 0])>{{ \App\Support\Fmt::weightNumber((float) $row->stock_reject_kg) }}</td>
-                        <td class="num text-right">{{ \App\Support\Fmt::weightNumber((float) $row->open_order_kg) }}</td>
-                        <td class="num text-right">{{ $row->avg_monthly_kg === null ? '—' : \App\Support\Fmt::weightNumber((float) $row->avg_monthly_kg) }}</td>
+                        <td @class(['num text-right', 'font-semibold text-critical' => (float) $row->stock_good_kg < 0])>{{ \App\Support\Fmt::weightRowNumber((float) $row->stock_good_kg, $perPiece) }}</td>
+                        <td @class(['num text-right', 'text-critical' => (float) $row->stock_reject_kg < 0])>{{ \App\Support\Fmt::weightRowNumber((float) $row->stock_reject_kg, $perPiece) }}</td>
+                        <td class="num text-right">{{ \App\Support\Fmt::weightRowNumber((float) $row->open_order_kg, $perPiece) }}</td>
+                        <td class="num text-right">{{ $row->avg_monthly_kg === null ? '—' : \App\Support\Fmt::weightRowNumber((float) $row->avg_monthly_kg, $perPiece) }}</td>
                         <td class="num text-right">{{ $row->runway_months === null ? '—' : number_format((float) $row->runway_months, 1, ',', '.') }}</td>
                         <td><x-status :level="$level">{{ $label }}</x-status></td>
                     </tr>

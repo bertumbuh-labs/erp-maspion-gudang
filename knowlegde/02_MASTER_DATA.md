@@ -71,7 +71,7 @@ Menu **Master data → Bahan baku**. Satu baris = satu spesifikasi unik.
    - Coil: **Lebar** (lebar strip)
    - Sheet (lembar persegi) / Oval: **Lebar** dan **Panjang**
    - Sheet (per kg) / Lainnya: tidak perlu ukuran
-5. (Opsional) **Jenis cor** CC/DC, **Kode lama gudang** (boleh lebih dari satu, dipisah koma, supaya bahan tetap bisa dicari dengan kode kebiasaan gudang), Catatan.
+5. Pilih **Jenis cor** CC atau DC (wajib untuk bahan baru). Opsional: **Kode lama gudang** (boleh lebih dari satu, dipisah koma, supaya bahan tetap bisa dicari dengan kode kebiasaan gudang) dan Catatan.
 6. Lihat **pratinjau**: kode, nama tampilan, dan berat per lembar muncul otomatis sebelum disimpan.
 7. **Simpan**.
 
@@ -88,7 +88,9 @@ Menu **Master data → Bahan baku**. Satu baris = satu spesifikasi unik.
 | Sheet (per kg) | `{alloy}-{temper}-{tebal}-SHEET` | `1100-H0-0.50-SHEET` |
 | Lainnya | `{alloy}-{temper}-{tebal}-OTHER` | |
 
-- **Tidak boleh ada bahan kembar** dengan kombinasi bentuk + alloy + temper + tebal + diameter + lebar + panjang yang sama. Pesan: "Bahan ini sudah ada: {nama} ({kode})." Gunakan bahan yang sudah ada.
+- **Jenis cor ditulis di belakang kode dan nama**: `1100-H0-0.50x460-CC` dan `1100-H0-0.50x460-DC`, nama `0,50 × 460 · 1100 H0 · CC`. Stok CC dan DC **terpisah** karena keduanya bahan yang berbeda. Bahan boleh hanya ada versi CC atau hanya DC; versi lainnya dibuat bila memang ada barangnya. Bahan lama yang jenis cornya **belum diketahui** tetap memakai kode tanpa akhiran sampai jenisnya diisi.
+- **Tidak boleh ada bahan kembar** dengan kombinasi bentuk + jenis cor + alloy + temper + tebal + diameter + lebar + panjang yang sama. Pesan: "Bahan ini sudah ada: {nama} ({kode})." Gunakan bahan yang sudah ada.
+- **Bahan baru ditolak bila bahan yang sama tanpa jenis cor sudah ada.** Pesan: "Sudah ada bahan yang sama tanpa jenis cor: {nama} ({kode}). Isi jenis cornya di bahan itu, jangan buat bahan baru." Buka bahan lama itu, pilih jenis cornya, lalu simpan.
 - **Berat per lembar** dihitung otomatis hanya untuk Circle, Sheet (lembar persegi), dan Oval, memakai density alloy (lihat `04_STOK_DAN_PERHITUNGAN.md`). Coil, Sheet per kg, dan Lainnya dicatat per kg saja.
 - **Berat manual**: centang pilihan berat manual (override) lalu isi **Berat per lembar** dari timbangan bila hasil timbangan gudang berbeda dari rumus. Berat manual tidak ikut berubah saat density diubah.
 - **Berat tersimpan**: berat per lembar disimpan saat bahan dibuat. Mengubah density alloy **tidak** mengubah berat bahan yang sudah ada.
@@ -161,4 +163,6 @@ Detail produk menampilkan **Komposisi bahan (BOM) per divisi** dalam tab, satu t
 
 **Saya salah membuat bahan, bagaimana?** Edit bahan (semua level), atau nonaktifkan. Hapus hanya bila belum dipakai dan hanya Super User/Administrator.
 
-**Kenapa dua bahan beda kode lama tapi sama ukuran?** Bahan dengan spesifikasi sama digabung menjadi satu; kode lama dikumpulkan di kolom **Kode lama gudang**.
+**Kenapa dua bahan beda kode lama tapi sama ukuran?** Bahan dengan spesifikasi sama digabung menjadi satu; kode lama dikumpulkan di kolom **Kode lama gudang**. Pengecualiannya CC dan DC: keduanya tetap dua bahan dengan stok masing-masing.
+
+**Bahan DC ditolak karena "sudah ada", padahal yang ada CC.** Jenis cor sekarang membedakan bahan, jadi bahan DC boleh dibuat berdampingan dengan CC. Bila masih ditolak, kemungkinan sudah ada bahan DC dengan ukuran itu, atau bahan sama yang jenis cornya masih kosong. Pesan di layar menunjuk bahan yang bentrok.

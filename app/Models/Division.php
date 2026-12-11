@@ -19,6 +19,15 @@ class Division extends Model
     /** @use HasFactory<DivisionFactory> */
     use HasFactory, IsMasterData;
 
+    protected static function booted(): void
+    {
+        static::saved(function (Division $division): void {
+            if ($division->warehouse_id !== null) {
+                $division->warehouses()->syncWithoutDetaching([$division->warehouse_id]);
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return ['po_aliases' => 'array', 'is_active' => 'boolean'];
@@ -29,9 +38,21 @@ class Division extends Model
         return ['machines', 'products', 'issues', 'productionReturns', 'purchaseOrderLines'];
     }
 
+    /** Gudang utama divisi. */
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    /** Semua gudang yang dipakai divisi ini, termasuk gudang utama. */
+    public function warehouses(): BelongsToMany
+    {
+        return $this->belongsToMany(Warehouse::class, 'md_division_warehouse')->withTimestamps();
+    }
+
+    public function usesWarehouse(int $warehouseId): bool
+    {
+        return $this->warehouses()->whereKey($warehouseId)->exists();
     }
 
     public function machines(): HasMany

@@ -37,7 +37,7 @@ class KnowledgeBase
         $path = rtrim($this->path, '/').'/'.$file;
 
         if (! is_file($path)) {
-            throw new AiHelpException('Panduan AI Help belum lengkap. Hubungi administrator.');
+            throw new AiHelpException('Panduan Bantuan belum lengkap. Hubungi administrator.');
         }
 
         return trim((string) file_get_contents($path));

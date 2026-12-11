@@ -3,6 +3,7 @@
 namespace App\Livewire\Transaksi;
 
 use App\Enums\StockStatus;
+use App\Livewire\Concerns\OffersFinalExports;
 use App\Models\ProductionReturn;
 use App\Support\StockException;
 
@@ -12,6 +13,8 @@ use App\Support\StockException;
  */
 class ProductionReturnForm extends DocumentForm
 {
+    use OffersFinalExports;
+
     protected function modelClass(): string
     {
         return ProductionReturn::class;
@@ -44,7 +47,7 @@ class ProductionReturnForm extends DocumentForm
             ['name' => 'warehouse_id', 'label' => 'Gudang', 'type' => 'select', 'rules' => ['required', 'exists:md_warehouses,id'],
                 'options' => fn (self $form) => $form->warehouseOptions((int) ($form->header['warehouse_id'] ?? 0))],
             ['name' => 'division_id', 'label' => 'Divisi produksi', 'type' => 'select', 'rules' => ['nullable', 'exists:md_divisions,id'],
-                'options' => fn (self $form) => $form->divisionOptions(filled($form->header['warehouse_id'] ?? null) ? (int) $form->header['warehouse_id'] : null),
+                'options' => fn (self $form) => $form->divisionOptions(filled($form->header['warehouse_id'] ?? null) ? (int) $form->header['warehouse_id'] : null, $form->selectedIds($form->header['division_id'] ?? null)),
                 'hint' => 'Opsional. Bila diisi, pengurangan pemakaian dicatat pada divisi ini.'],
             ['name' => 'notes', 'label' => 'Catatan', 'type' => 'textarea', 'rules' => ['nullable', 'string', 'max:1000']],
         ];

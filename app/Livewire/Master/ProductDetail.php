@@ -3,6 +3,7 @@
 namespace App\Livewire\Master;
 
 use App\Enums\ProductComponentType;
+use App\Models\AuditLog;
 use App\Models\Division;
 use App\Models\Material;
 use App\Models\Product;
@@ -73,7 +74,11 @@ class ProductDetail extends Component
 
         $division = Division::active()->findOrFail($id);
 
-        Product::findOrFail($this->productId)->divisions()->syncWithoutDetaching([$division->id]);
+        $product = Product::findOrFail($this->productId);
+
+        if ($product->divisions()->syncWithoutDetaching([$division->id])['attached'] !== []) {
+            AuditLog::record('update', $product, null, ['divisi_ditambahkan' => $division->code]);
+        }
 
         $this->divisionId = $division->id;
         $this->dispatch('toast', message: "Divisi {$division->code} ditambahkan. Isi BOM-nya di bawah.");

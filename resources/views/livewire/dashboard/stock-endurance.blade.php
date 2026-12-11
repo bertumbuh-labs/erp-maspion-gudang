@@ -12,7 +12,7 @@
             <p class="sr-only">
                 Daya tahan stok per gudang, dalam bulan pemakaian.
                 @foreach ($rows as $row)
-                    {{ $row->code }}: {{ $row->isKnown() ? Fmt::months($row->months()) : 'stok belum diinput' }}, {{ $row->statusText($now) }}.
+                    {{ $row->code }}: {{ $row->isKnown() ? Fmt::months($row->months()) : 'data belum cukup' }}, {{ $row->statusText($now) }}.
                 @endforeach
             </p>
 
@@ -98,7 +98,7 @@
                                     <dd class="num text-right">{{ Fmt::months($row->reorderMonths) }} ({{ Fmt::tons($row->reorderMonths * $row->avgMonthlyTons) }})</dd>
                                 </dl>
                             @else
-                                <p class="type-body">Stok {{ $row->code }} belum diinput. Daya tahan dihitung setelah stok awal dicatat.</p>
+                                <p class="type-body">Data {{ $row->code }} belum cukup. Daya tahan dihitung setelah stok awal dicatat dan pemakaian tercatat minimal 3 bulan.</p>
                             @endif
                         </div>
                     </li>

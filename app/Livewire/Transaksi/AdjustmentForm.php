@@ -4,6 +4,7 @@ namespace App\Livewire\Transaksi;
 
 use App\Enums\AdjustmentType;
 use App\Enums\StockStatus;
+use App\Livewire\Concerns\OffersFinalExports;
 use App\Models\Adjustment;
 use App\Services\Stock\StockBalance;
 use Illuminate\Support\Carbon;
@@ -14,6 +15,8 @@ use Illuminate\Support\Carbon;
  */
 class AdjustmentForm extends DocumentForm
 {
+    use OffersFinalExports;
+
     protected function modelClass(): string
     {
         return Adjustment::class;
@@ -96,7 +99,7 @@ class AdjustmentForm extends DocumentForm
         $text = 'Stok sistem pada tanggal ini: '.$this->kg($system);
 
         if ($this->typeOf($this->header)?->usesCount() && filled($line['counted_kg'] ?? null)) {
-            $text .= '. Selisih: '.$this->kg($this->kgFromInput($line['counted_kg']) - $system);
+            $text .= '. Selisih: '.$this->kg($this->weightKgOf($line, 'counted_kg', true) - $system);
         }
 
         return $text;

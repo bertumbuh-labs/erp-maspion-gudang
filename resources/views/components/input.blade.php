@@ -5,11 +5,15 @@
     'error' => null,
     'hint' => null,
     'required' => false,
+    'native' => false,
 ])
 @php
     $id = $attributes->get('id', 'f-'.str_replace(['.', '_'], '-', $name));
     $describedBy = collect([$error ? $id.'-error' : null, $hint ? $id.'-hint' : null])->filter()->implode(' ');
     $isPassword = $type === 'password';
+    // Angka memakai format Indonesia (1.245,5), kecuali diminta memakai kolom angka bawaan browser.
+    $isDecimal = $type === 'number' && ! $native;
+    $inputClasses = 'h-10 w-full rounded-control border bg-sheet px-3 type-body text-graphite '.($error ? 'border-critical' : 'border-rule').($isDecimal ? ' text-right num' : '');
 @endphp
 
 <div {{ $attributes->only('class') }} @if ($isPassword) x-data="{ shown: false }" @endif>
@@ -38,6 +42,15 @@
                 <span x-show="! shown"><x-icon name="eye" :size="20" /></span>
                 <span x-show="shown" x-cloak><x-icon name="eye-off" :size="20" /></span>
             </button>
+        @elseif ($isDecimal)
+            <x-decimal-field
+                :id="$id"
+                :name="$name"
+                :aria-describedby="$describedBy ?: null"
+                :aria-invalid="$error ? 'true' : null"
+                :aria-required="$required ? 'true' : null"
+                {{ $attributes->except(['class', 'id'])->class($inputClasses) }}
+            />
         @else
             <input
                 id="{{ $id }}"
@@ -46,7 +59,7 @@
                 @if ($describedBy) aria-describedby="{{ $describedBy }}" @endif
                 @if ($error) aria-invalid="true" @endif
                 @if ($required) aria-required="true" @endif
-                {{ $attributes->except(['class', 'id'])->class('h-10 w-full rounded-control border bg-sheet px-3 type-body text-graphite '.($error ? 'border-critical' : 'border-rule')) }}
+                {{ $attributes->except(['class', 'id'])->class($inputClasses) }}
             >
         @endif
     </div>

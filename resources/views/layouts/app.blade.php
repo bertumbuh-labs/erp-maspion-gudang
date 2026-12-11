@@ -28,8 +28,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex, nofollow">
-    <title>{{ isset($title) ? $title.' · ' : '' }}ERP Gudang Bahan</title>
-    <link rel="icon" href="{{ asset('favicon.ico') }}">
+    <title>{{ isset($title) ? $title.' · ' : '' }}ERP Logam Jawa</title>
+    <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="48x48">
+    <link rel="icon" type="image/png" href="{{ asset('favicon-96x96.png') }}" sizes="96x96">
+    <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
+    <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
+    <meta name="theme-color" content="#1f4f86">
+    {{-- Zoom tampilan pilihan user dipasang sebelum halaman digambar supaya tidak berkedip. --}}
+    <script>
+        try {
+            var pageZoom = parseInt(localStorage.getItem('erp.zoom'), 10);
+
+            if (pageZoom >= 50 && pageZoom <= 200 && pageZoom !== 100) {
+                document.documentElement.style.zoom = pageZoom / 100;
+                document.documentElement.style.setProperty('--page-zoom', pageZoom / 100);
+            }
+        } catch (error) {}
+    </script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
@@ -141,6 +156,24 @@
                             >Kelola user</a>
                         </li>
                     @endcan
+                    @can('audit.view')
+                        <li x-show="matches('log audit riwayat perubahan')">
+                            <a
+                                href="{{ route('admin.audit') }}"
+                                @if (request()->routeIs('admin.audit')) aria-current="page" @endif
+                                @class([$linkBase, 'border-anodize bg-anodize-soft font-semibold text-anodize' => request()->routeIs('admin.audit'), 'border-transparent' => ! request()->routeIs('admin.audit')])
+                            >Log audit</a>
+                        </li>
+                    @endcan
+                    @can('settings.manage')
+                        <li x-show="matches('pengaturan setting kop dokumen perusahaan')">
+                            <a
+                                href="{{ route('admin.settings') }}"
+                                @if (request()->routeIs('admin.settings')) aria-current="page" @endif
+                                @class([$linkBase, 'border-anodize bg-anodize-soft font-semibold text-anodize' => request()->routeIs('admin.settings'), 'border-transparent' => ! request()->routeIs('admin.settings')])
+                            >Pengaturan</a>
+                        </li>
+                    @endcan
                     @can('mcp.manage')
                         <li x-show="matches('akses claude mcp konektor')">
                             <a
@@ -190,11 +223,53 @@
             @unless ($locked)
                 <livewire:weight-unit-switch />
             @endunless
+
+            <div
+                class="mt-3 flex items-center"
+                x-data="pageZoom"
+                role="group"
+                aria-label="Zoom tampilan"
+            >
+                <button
+                    type="button"
+                    class="flex h-8 w-9 items-center justify-center rounded-l-control border border-rule bg-sheet text-graphite disabled:text-mill"
+                    x-on:click="zoomOut()"
+                    x-bind:disabled="percent <= min"
+                    title="Perkecil tampilan"
+                    aria-label="Perkecil tampilan"
+                >
+                    <x-icon name="minus" :size="16" />
+                </button>
+                <button
+                    type="button"
+                    class="-mx-px h-8 flex-1 border border-rule bg-sheet type-small font-semibold text-graphite"
+                    x-on:click="reset()"
+                    x-bind:title="percent === 100 ? 'Ukuran normal' : 'Kembalikan ke 100%'"
+                    x-bind:aria-label="'Zoom ' + percent + ' persen. Klik untuk kembali ke 100 persen'"
+                    x-text="percent + '%'"
+                >100%</button>
+                <button
+                    type="button"
+                    class="flex h-8 w-9 items-center justify-center rounded-r-control border border-rule bg-sheet text-graphite disabled:text-mill"
+                    x-on:click="zoomIn()"
+                    x-bind:disabled="percent >= max"
+                    title="Perbesar tampilan"
+                    aria-label="Perbesar tampilan"
+                >
+                    <x-icon name="plus" :size="16" />
+                </button>
+            </div>
         </div>
     </aside>
 
+    @if (config('database.connections.pgsql.database') !== config('erp.databases.prod'))
+        <div class="bg-watch px-4 py-2 text-center type-body font-semibold text-on-anodize lg:pl-sidebar" role="status">
+            Mode percobaan: data di sini bukan data asli.
+        </div>
+    @endif
+
     <main class="lg:pl-sidebar">
-        <div class="mx-auto w-full max-w-content p-4 sm:p-6">
+        <div class="mx-auto w-full max-w-content p-4 pb-20 sm:p-6">
             {{ $slot }}
         </div>
     </main>
