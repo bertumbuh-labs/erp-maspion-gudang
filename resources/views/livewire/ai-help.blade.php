@@ -1,6 +1,7 @@
 <div
     x-data="{ open: $persist(false).as('ai-help-open') }"
     x-on:keydown.escape.window="open = false"
+    x-on:panel-open.window="if ($event.detail !== 'help') { open = false; }"
     x-on:ai-help-updated.window="$nextTick(() => $refs.log && ($refs.log.scrollTop = $refs.log.scrollHeight))"
     x-effect="open && $nextTick(() => $refs.log && ($refs.log.scrollTop = $refs.log.scrollHeight))"
 >
@@ -8,7 +9,7 @@
     <button
         type="button"
         x-show="! open"
-        x-on:click="open = true; $nextTick(() => $refs.question && $refs.question.focus())"
+        x-on:click="open = true; $dispatch('panel-open', 'help'); $nextTick(() => $refs.question && $refs.question.focus())"
         class="fixed right-4 bottom-4 z-30 inline-flex h-12 items-center gap-2 rounded-panel border border-anodize bg-anodize px-4 type-body font-semibold text-on-anodize shadow-overlay"
         aria-haspopup="dialog"
         x-bind:aria-expanded="open.toString()"

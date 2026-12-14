@@ -151,6 +151,16 @@ Data awal: YOTO, SHENMA, NINGBO-JINYI, LANREN, INTIBUMI, CHIMA, HENAN-YONGYANG.
 
 `aliases` menampung penulisan berbeda di file gudang lama (SF, 3S, ¼, ½ H, HO) supaya impor data otomatis dikenali. **Pemetaan alias perlu dikonfirmasi ke gudang**, karena penulisan antar gudang tidak seragam.
 
+**`md_coatings`** (coating / warna lapisan bahan)
+
+| Kolom | Tipe | Contoh |
+|---|---|---|
+| `code` | varchar(20), unik | `PLAIN`, `VIOLET`, `HIJAU`, `PINK`, `BIRU` |
+| `name` | varchar(40) | Plain, Violet |
+| `is_plain` | boolean | true hanya untuk Plain (tanpa coating) |
+
+Coating bagian dari identitas bahan: circle berukuran sama dengan warna berbeda adalah bahan berbeda dengan stok terpisah. **Plain** adalah bawaan semua bahan, tidak pernah muncul di kode atau nama bahan, dan tidak bisa dihapus atau dinonaktifkan. Mengganti nama atau kode coating memperbarui kode dan nama bahan yang memakainya. Halamannya: Master data → Coating.
+
 ### 4.5 `md_materials` (bahan baku) — tabel inti
 
 Satu baris = satu spesifikasi bahan yang unik.
@@ -160,6 +170,7 @@ Satu baris = satu spesifikasi bahan yang unik.
 | `code` | varchar(40), unik | ✓ | `CC-1100-H0-0.50x460` | Dibuat otomatis |
 | `form` | enum | ✓ | `circle` | `circle`, `coil`, `sheet`, `rectangle`, `other` |
 | `cast_type` | enum | ✓ | `CC` | `CC`, `DC` |
+| `coating_id` | FK | ✓ | Plain | Bawaan Plain. Warna lain menambah akhiran di kode dan nama |
 | `alloy_id` | FK | ✓ | 1100 | |
 | `temper_id` | FK | ✓ | H0 | |
 | `thickness_mm` | numeric(5,2) | ✓ | 0,50 | |
@@ -180,7 +191,7 @@ D, P, L, t dalam mm; ρ = density alloy (g/cm³)
 
 Contoh pemeriksaan: 0,70 × 195 alloy 1100 → 0,0566 kg. Daftar bahan gudang BLG mencatat 0,0564 kg, selisih kurang dari 1%. Rumus ini cocok dipakai.
 
-**Aturan unik:** kombinasi `form + cast_type + alloy + temper + thickness + diameter/length/width` tidak boleh dobel. Sistem menolak input yang sama dan menampilkan bahan yang sudah ada.
+**Aturan unik:** kombinasi `form + cast_type + coating + alloy + temper + thickness + diameter/length/width` tidak boleh dobel. Sistem menolak input yang sama dan menampilkan bahan yang sudah ada.
 
 **Aturan kode otomatis:**
 
@@ -189,6 +200,8 @@ Contoh pemeriksaan: 0,70 × 195 alloy 1100 → 0,0566 kg. Daftar bahan gudang BL
 {cast_type}-{alloy}-{temper}-{thickness}x{length}x{width}      → DC-3003-H0-2.00x750x500
 {cast_type}-{alloy}-{temper}-{thickness}x{width}-COIL          → CC-1100-H14-0.50x110-COIL
 ```
+
+Bahan berwarna menambah coating di belakang jenis cor, bahan Plain tidak berubah: kode `1100-H0-0.70x315-CC-VIOLET`, nama `0,70 × 315 · 1100 H0 · CC · Violet`.
 
 ### 4.6 `md_material_stock_params` (parameter stok)
 
@@ -325,7 +338,7 @@ Semua halaman memakai pola yang sama (lihat **02_UI_DESIGN_RULES.md**):
 
 Khusus **Bahan baku**:
 - Form: pilih bentuk → isi tebal, diameter (atau P × L), alloy, temper. Kode, nama tampilan, dan berat per lembar muncul otomatis sebelum disimpan
-- Filter cepat: bentuk, alloy, temper, tebal, gudang, kelas fast/slow
+- Filter cepat: bentuk, alloy, temper, coating, tebal, gudang, kelas fast/slow
 - Halaman detail menampilkan: produk yang memakai bahan ini (dari BOM), stok per gudang, dan riwayat order
 
 Khusus **Produk**: halaman detail menampilkan BOM dalam bentuk tabel yang bisa diedit langsung (tambah, ubah, hapus komponen).

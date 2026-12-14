@@ -3,6 +3,7 @@
         <h1 class="type-page-title">Dashboard</h1>
 
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <x-refresh-button />
             <div class="flex items-center gap-2">
                 <label for="warehouse-filter" class="type-body">Gudang:</label>
                 <select id="warehouse-filter" wire:model.live="warehouse" class="h-10 rounded-control border border-rule bg-sheet px-3 type-body">

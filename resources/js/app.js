@@ -3,6 +3,7 @@ import './choices-select.js';
 import './pwa.js';
 import './decimal-highlight.js';
 import './decimal-input.js';
+import './loading-jokes.js';
 
 /*
  * Alpine disediakan oleh Livewire. Di sini hanya komponen kecil milik aplikasi.

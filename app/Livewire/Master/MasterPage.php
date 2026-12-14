@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Master;
 
+use App\Livewire\Concerns\HoldsEditLock;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -20,6 +21,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 abstract class MasterPage extends Component
 {
+    use HoldsEditLock;
+
     #[Url(as: 'q')]
     public string $search = '';
 
@@ -123,6 +126,12 @@ abstract class MasterPage extends Component
 
         $model = $this->newQuery()->findOrFail($id);
 
+        $this->releaseEditLock();
+
+        if (! $this->startEditing($model)) {
+            return;
+        }
+
         $this->resetForm();
         $this->editingId = $model->getKey();
 
@@ -147,6 +156,10 @@ abstract class MasterPage extends Component
     public function save(): void
     {
         $this->authorizeAbility($this->editingId ? 'master.update' : 'master.create');
+
+        if ($this->editingId && ! $this->holdsEditLockOrClose()) {
+            return;
+        }
 
         $this->normalizeForm();
 
@@ -198,6 +211,11 @@ abstract class MasterPage extends Component
         $this->authorizeAbility('master.update');
 
         $model = $this->newQuery()->findOrFail($id);
+
+        if ($this->rejectIfLockedByOthers($model)) {
+            return;
+        }
+
         $model->update(['is_active' => ! $model->is_active]);
 
         $this->dispatch('toast', message: $model->is_active ? 'Diaktifkan.' : 'Dinonaktifkan.');
@@ -213,6 +231,10 @@ abstract class MasterPage extends Component
 
         $model = $this->newQuery()->findOrFail($id);
 
+        if ($this->rejectIfLockedByOthers($model)) {
+            return;
+        }
+
         if ($model->isInUse()) {
             $this->dispatch('toast', message: 'Sudah dipakai, tidak bisa dihapus. Nonaktifkan saja.', kind: 'error');
 
@@ -225,6 +247,7 @@ abstract class MasterPage extends Component
 
     public function closeDialog(): void
     {
+        $this->releaseEditLock();
         $this->showForm = false;
         $this->resetValidation();
     }

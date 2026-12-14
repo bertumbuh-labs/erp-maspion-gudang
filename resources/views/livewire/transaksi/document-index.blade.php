@@ -1,12 +1,15 @@
 <div>
     <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <h1 class="type-page-title">{{ $title }}</h1>
-        @if ($canCreate)
-            <x-button variant="primary" :href="route($prefix.'.create')">
-                <x-icon name="plus" />
-                Buat {{ strtolower($title) }}
-            </x-button>
-        @endif
+        <div class="flex flex-wrap gap-2">
+            <x-refresh-button />
+            @if ($canCreate)
+                <x-button variant="primary" :href="route($prefix.'.create')">
+                    <x-icon name="plus" />
+                    Buat {{ strtolower($title) }}
+                </x-button>
+            @endif
+        </div>
     </header>
 
     <x-panel>
@@ -51,6 +54,9 @@
                     <tr wire:key="doc-{{ $document->getKey() }}">
                         <td class="font-semibold whitespace-nowrap">
                             <a href="{{ route($prefix.'.edit', $document->getKey()) }}" class="text-anodize underline">{{ $document->doc_no }}</a>
+                            @if ($editLocks->has($document->getKey()))
+                                <span class="block type-small text-watch">Sedang dibuka oleh {{ $editLocks[$document->getKey()]->user->name }}</span>
+                            @endif
                         </td>
                         <td class="whitespace-nowrap">{{ $document->doc_date->format('d-m-Y') }}</td>
                         <td class="whitespace-nowrap">{{ $document->created_at?->format('d-m-Y H:i') ?? '—' }}</td>

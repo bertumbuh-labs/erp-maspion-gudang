@@ -18,14 +18,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Bahan baku. Kode, nama tampilan, dan berat per lembar dibuat otomatis dari spesifikasi
- * saat disimpan (docs 03 bagian 4.5). Jenis cor (CC/DC) membedakan bahan: stoknya dipisah, dan
- * bahan lama yang jenis cornya kosong tetap sah sampai jenisnya diketahui.
+ * saat disimpan (docs 03 bagian 4.5). Jenis cor (CC/DC) dan coating (warna) membedakan bahan: stoknya
+ * dipisah. Bahan lama yang jenis cornya kosong tetap sah sampai jenisnya diketahui, dan bahan tanpa
+ * warna memakai coating Plain.
  * Berat yang sudah tersimpan tidak berubah sendiri ketika density alloy diubah;
  * gunakan recalculateWeight() secara sengaja.
  */
 #[Table('md_materials')]
 #[Fillable([
-    'form', 'cast_type', 'alloy_id', 'temper_id', 'thickness_mm', 'diameter_mm', 'width_mm',
+    'form', 'cast_type', 'coating_id', 'alloy_id', 'temper_id', 'thickness_mm', 'diameter_mm', 'width_mm',
     'length_mm', 'weight_per_piece_kg', 'weight_override', 'legacy_codes', 'is_active', 'notes',
 ])]
 class Material extends Model
@@ -35,7 +36,7 @@ class Material extends Model
 
     /** Kolom yang membentuk spesifikasi unik bahan. */
     public const SPEC_COLUMNS = [
-        'form', 'cast_type', 'alloy_id', 'temper_id', 'thickness_mm', 'diameter_mm', 'width_mm', 'length_mm',
+        'form', 'cast_type', 'coating_id', 'alloy_id', 'temper_id', 'thickness_mm', 'diameter_mm', 'width_mm', 'length_mm',
     ];
 
     protected static function booted(): void
@@ -70,6 +71,11 @@ class Material extends Model
         return $this->belongsTo(Alloy::class);
     }
 
+    public function coating(): BelongsTo
+    {
+        return $this->belongsTo(Coating::class);
+    }
+
     public function temper(): BelongsTo
     {
         return $this->belongsTo(Temper::class);
@@ -87,15 +93,16 @@ class Material extends Model
 
     /**
      * Kode tanpa akhiran jenis cor (-CC/-DC), untuk tampilan di samping nama yang sudah memuat jenis cor.
+     * Akhiran coating (misalnya -VIOLET) tetap ada: "1100-H0-0.70x315-CC-VIOLET" menjadi "1100-H0-0.70x315-VIOLET".
      */
     protected function codeWithoutCastType(): Attribute
     {
         return Attribute::get(function (): string {
-            $suffix = $this->cast_type ? '-'.$this->cast_type->value : '';
+            if (! $this->cast_type) {
+                return $this->code;
+            }
 
-            return $suffix !== '' && str_ends_with($this->code, $suffix)
-                ? substr($this->code, 0, -strlen($suffix))
-                : $this->code;
+            return preg_replace('/-'.$this->cast_type->value.'(?=-|$)/', '', $this->code, 1) ?? $this->code;
         });
     }
 
@@ -105,7 +112,9 @@ class Material extends Model
     public function applyGeneratedFields(): void
     {
         $this->weight_override ??= false;
+        $this->coating_id ??= Coating::plainId();
 
+        $coating = Coating::withTrashed()->findOrFail($this->coating_id);
         $alloy = Alloy::withTrashed()->findOrFail($this->alloy_id);
         $temper = Temper::withTrashed()->findOrFail($this->temper_id);
         $form = $this->form;
@@ -115,8 +124,8 @@ class Material extends Model
         $length = $this->nullableFloat('length_mm');
         $thickness = (float) $this->thickness_mm;
 
-        $this->code = MaterialSpec::code($form, $alloy->code, $temper->code, $thickness, $diameter, $width, $length, $this->cast_type);
-        $this->display_name = MaterialSpec::displayName($form, $alloy->code, $temper->code, $thickness, $diameter, $width, $length, $this->cast_type);
+        $this->code = MaterialSpec::code($form, $alloy->code, $temper->code, $thickness, $diameter, $width, $length, $this->cast_type, $coating);
+        $this->display_name = MaterialSpec::displayName($form, $alloy->code, $temper->code, $thickness, $diameter, $width, $length, $this->cast_type, $coating);
 
         $specChanged = ! $this->exists || $this->isDirty([...self::SPEC_COLUMNS, 'weight_override']);
 
@@ -172,7 +181,7 @@ class Material extends Model
 
     /**
      * Bahan dengan bentuk, paduan, temper, dan ukuran yang sama, apa pun jenis cornya. Untuk impor
-     * dan pencarian yang tidak tahu jenis cor. Bila ada versi CC dan DC, yang pertama yang diambil.
+     * dan pencarian yang tidak tahu jenis cor. Coating yang tidak disebut dianggap Plain. Bila ada versi CC dan DC, yang pertama yang diambil.
      *
      * @param  array<string, mixed>  $spec
      */
@@ -193,7 +202,7 @@ class Material extends Model
         $query = static::query()->when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId));
 
         foreach ($columns as $column) {
-            $value = $spec[$column] ?? null;
+            $value = $spec[$column] ?? ($column === 'coating_id' ? Coating::plain()->id : null);
             $value = $value instanceof \BackedEnum ? $value->value : $value;
 
             $value === null || $value === ''

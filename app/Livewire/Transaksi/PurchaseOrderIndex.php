@@ -4,7 +4,6 @@ namespace App\Livewire\Transaksi;
 
 use App\Models\PurchaseOrder;
 use App\Support\Fmt;
-use App\Support\WarehouseAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -23,12 +22,6 @@ class PurchaseOrderIndex extends DocumentIndex
     protected function routePrefix(): string
     {
         return 'trx.orders';
-    }
-
-    /** User gudang tidak membuat PO baru karena header PO hanya untuk user tanpa gudang atau Super User. */
-    protected function canCreate(): bool
-    {
-        return parent::canCreate() && ! WarehouseAccess::isRestricted(auth()->user());
     }
 
     protected function warehouseColumn(): ?string

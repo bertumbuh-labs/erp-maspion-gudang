@@ -230,6 +230,15 @@ it('menolak draft yang sudah disimpan manusia di ERP dan tidak menimpa koreksiny
         ->and((float) $this->order->lines()->where('line_no', 1)->sole()->ordered_kg)->toBe(20000.0);
 });
 
+it('menolak mengubah draft yang sedang dibuka manusia di ERP supaya editannya tidak tertimpa', function () {
+    actingAs($this->superUser);
+    Livewire::test(PurchaseOrderForm::class, ['document' => $this->order->id])->assertOk();
+
+    updatePo($this, ['lc_no' => 'LC-CLAUDE'])->assertHasErrors(['sedang dibuka oleh '.$this->superUser->name]);
+
+    expect($this->order->fresh()->lc_no)->toBeNull();
+});
+
 it('menolak draft yang dibuat manusia, bukan Claude', function () {
     $manual = PurchaseOrder::create(['supplier_id' => $this->yoto->id, 'contract_no' => 'MANUAL-1', 'doc_date' => '2026-10-02', 'currency' => 'USD']);
 

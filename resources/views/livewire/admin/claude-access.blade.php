@@ -1,7 +1,10 @@
 <div class="flex flex-col gap-6">
-    <header>
-        <h1 class="type-page-title">Akses Claude</h1>
-        <p class="mt-1 type-body">Claude hanya bisa membaca data ERP, tidak bisa mengubahnya. Akses diberikan per orang.</p>
+    <header class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <h1 class="type-page-title">Akses Claude</h1>
+            <p class="mt-1 type-body">Claude hanya bisa membaca data ERP, tidak bisa mengubahnya. Akses diberikan per orang.</p>
+        </div>
+        <x-refresh-button />
     </header>
 
     <x-panel title="Siapa yang bisa memakai Claude">

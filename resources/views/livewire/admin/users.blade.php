@@ -1,10 +1,13 @@
 <div>
     <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <h1 class="type-page-title">Kelola user</h1>
-        <x-button variant="primary" wire:click="create">
-            <x-icon name="plus" />
-            Tambah user
-        </x-button>
+        <div class="flex flex-wrap gap-2">
+            <x-refresh-button />
+            <x-button variant="primary" wire:click="create">
+                <x-icon name="plus" />
+                Tambah user
+            </x-button>
+        </div>
     </header>
 
     <x-panel>
@@ -43,6 +46,10 @@
                                     <x-icon-button icon="pencil" label="Edit {{ $user->name }}" wire:click="edit({{ $user->id }})" />
                                 @else
                                     <span class="type-small">Hanya administrator</span>
+                                @endif
+
+                                @if ($canImpersonate($user))
+                                    <x-icon-button icon="log-in" label="Masuk sebagai {{ $user->name }}" wire:click="impersonate({{ $user->id }})" confirm="Masuk sebagai {{ $user->name }}? Semua yang Anda kerjakan tercatat atas nama user ini, dengan nama Anda sebagai administratornya di log audit." confirm-title="Masuk sebagai user" confirm-label="Masuk" />
                                 @endif
 
                                 @if ($canManage($user) && ! $user->is(auth()->user()))

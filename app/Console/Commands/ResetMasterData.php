@@ -20,7 +20,7 @@ class ResetMasterData extends Command
     public const TABLES = [
         'md_product_aliases', 'md_product_components', 'md_product_divisions', 'md_material_stock_params',
         'md_products', 'md_materials', 'md_machines', 'md_product_categories', 'md_division_warehouse', 'md_divisions',
-        'md_suppliers', 'md_alloys', 'md_tempers',
+        'md_suppliers', 'md_alloys', 'md_tempers', 'md_coatings',
     ];
 
     /**

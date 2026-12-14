@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Auth;
 
+use App\Services\Impersonation;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
 use Livewire\Attributes\Layout;
@@ -18,8 +19,15 @@ class ChangePassword extends Component
 
     public string $new_password_confirmation = '';
 
+    public function mount(): void
+    {
+        abort_if(Impersonation::isActive(), 403, 'Password tidak bisa diganti saat masuk sebagai user lain.');
+    }
+
     public function save(): void
     {
+        abort_if(Impersonation::isActive(), 403, 'Password tidak bisa diganti saat masuk sebagai user lain.');
+
         $this->validate([
             'current_password' => ['required', 'current_password'],
             'new_password' => [

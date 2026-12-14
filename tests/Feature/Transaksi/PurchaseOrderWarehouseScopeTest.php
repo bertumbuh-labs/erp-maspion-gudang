@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\DocumentStatus;
 use App\Enums\Role;
 use App\Livewire\Transaksi\PurchaseOrderForm;
 use App\Livewire\Transaksi\PurchaseOrderIndex;
@@ -92,12 +93,76 @@ it('menolak mengubah header, dan menolak memfinalkan, dari user gudang', functio
     editPo()->call('post')->assertForbidden();
 });
 
-it('tidak membolehkan user gudang membuat PO baru', function () {
+it('membolehkan user gudang membuka form PO baru dan melihat tombol buat', function () {
     actingAs($this->aaUser);
 
-    get(route('trx.orders.create'))->assertForbidden();
+    get(route('trx.orders.create'))->assertOk();
 
-    Livewire::test(PurchaseOrderIndex::class)->assertDontSee('Buat order');
+    Livewire::test(PurchaseOrderIndex::class)->assertSee('Buat order');
+});
+
+function newPoAsWarehouseUser(array $overrides = []): Testable
+{
+    $test = test();
+
+    return Livewire::test(PurchaseOrderForm::class)
+        ->set('header.supplier_id', (string) $test->supplier->id)
+        ->set('header.contract_no', $overrides['contract_no'] ?? 'SLPT269999')
+        ->set('header.currency', 'USD')
+        ->set('lines.0.line_no', '1')
+        ->set('lines.0.division_id', (string) ($overrides['division_id'] ?? $test->divisionAa->id))
+        ->set('lines.0.material_id', $test->material->id)
+        ->set('lines.0.ordered_kg', '5000');
+}
+
+it('membuat PO baru dari user gudang sebagai draft dengan baris gudangnya sendiri', function () {
+    actingAs($this->aaUser);
+
+    newPoAsWarehouseUser()->call('save')->assertHasNoErrors();
+
+    $order = PurchaseOrder::where('contract_no', 'SLPT269999')->sole();
+
+    expect($order->status)->toBe(DocumentStatus::Draft)
+        ->and($order->lines()->count())->toBe(1)
+        ->and($order->lines()->first()->division_id)->toBe($this->divisionAa->id);
+});
+
+it('menolak PO baru dari user gudang yang berisi baris gudang lain', function () {
+    actingAs($this->aaUser);
+
+    newPoAsWarehouseUser(['division_id' => $this->divisionBlg->id])
+        ->call('save')
+        ->assertDispatched('toast', message: 'Anda hanya bisa mengisi baris untuk divisi di gudang Anda sendiri.', kind: 'error');
+
+    expect(PurchaseOrder::where('contract_no', 'SLPT269999')->exists())->toBeFalse();
+});
+
+it('menolak memfinalkan PO yang baru dibuat user gudang, dan mengunci header sesudahnya', function () {
+    actingAs($this->aaUser);
+
+    $page = newPoAsWarehouseUser()->call('save');
+    $order = PurchaseOrder::where('contract_no', 'SLPT269999')->sole();
+
+    $page->call('post')->assertForbidden();
+
+    Livewire::test(PurchaseOrderForm::class, ['document' => $order->id])
+        ->set('header.notes', 'Diubah')
+        ->call('save');
+
+    expect($order->refresh()->status)->toBe(DocumentStatus::Draft)
+        ->and($order->notes)->toBeNull();
+});
+
+it('menolak nomor kontrak yang sudah ada dan mengarahkan ke PO yang ada', function () {
+    actingAs($this->aaUser);
+
+    newPoAsWarehouseUser(['contract_no' => 'SLPT260915'])
+        ->call('save')
+        ->assertHasErrors(['header.contract_no'])
+        ->assertSee('Nomor kontrak ini sudah ada')
+        ->assertSee(route('trx.orders.edit', ['document' => $this->po->id]), false);
+
+    expect(PurchaseOrder::where('contract_no', 'SLPT260915')->count())->toBe(1);
 });
 
 it('membolehkan user tanpa gudang dan super user mengubah header, semua baris, dan memfinalkan', function (Role $role) {

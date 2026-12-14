@@ -1,6 +1,7 @@
 <div>
-    <header class="mb-6">
+    <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <h1 class="type-page-title">Master data</h1>
+        <x-refresh-button />
     </header>
 
     <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">

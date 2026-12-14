@@ -2,6 +2,7 @@
 
 namespace App\Services\Orders;
 
+use App\Services\EditLocks;
 use App\Support\StockException;
 use Illuminate\Database\Eloquent\Model;
 
@@ -22,6 +23,12 @@ trait GuardsMcpDrafts
 
         if ($document->mcp_draft !== true) {
             return "Draft {$document->doc_no} bukan buatan Claude atau sudah disimpan manusia di ERP, jadi tidak diubah lewat Claude supaya koreksi manual tidak tertimpa. Ubah langsung di ERP, atau hapus draft lalu buat ulang.";
+        }
+
+        $editor = app(EditLocks::class)->blockerFor($document);
+
+        if ($editor !== null) {
+            return "Draft {$document->doc_no} sedang dibuka oleh {$editor->user->name} di ERP, jadi tidak diubah lewat Claude supaya editannya tidak tertimpa. Coba lagi setelah dia selesai.";
         }
 
         return null;

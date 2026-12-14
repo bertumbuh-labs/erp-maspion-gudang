@@ -5,6 +5,7 @@
             <h1 class="type-page-title">Bahan baku</h1>
         </div>
         <div class="flex flex-wrap gap-2">
+            <x-refresh-button />
             <x-button wire:click="export">
                 <x-icon name="download" />
                 Ekspor CSV
@@ -42,6 +43,12 @@
                 <option value="">Semua</option>
                 @foreach ($tempers as $temper)
                     <option value="{{ $temper->id }}">{{ $temper->code }}</option>
+                @endforeach
+            </x-select>
+            <x-select label="Coating" name="coatingFilter" wire:model.live="coatingFilter">
+                <option value="">Semua</option>
+                @foreach ($coatings as $coating)
+                    <option value="{{ $coating->id }}">{{ $coating->name }}</option>
                 @endforeach
             </x-select>
             <x-input label="Tebal (mm)" name="thicknessFilter" type="number" step="0.01" wire:model.live.debounce.400ms="thicknessFilter" />
@@ -122,6 +129,10 @@
         </x-table>
     </x-panel>
 
+    @if ($showForm && $editingId)
+        <x-edit-lock-guard :token="$editLockToken" />
+    @endif
+
     <x-dialog :show="$showForm" :title="$editingId ? 'Edit bahan' : 'Tambah bahan'" size="max-w-xl">
         <form wire:submit="save" class="flex flex-col gap-4" novalidate>
             <x-required-note />
@@ -136,6 +147,11 @@
                     <option value="">{{ $castTypeRequired ? 'Pilih…' : 'Belum diketahui' }}</option>
                     @foreach ($casts as $cast)
                         <option value="{{ $cast->value }}">{{ $cast->label() }}</option>
+                    @endforeach
+                </x-select>
+                <x-select label="Coating" name="coating_id" required wire:model.live="coating_id" :error="$errors->first('coating_id')">
+                    @foreach ($coatings as $coating)
+                        <option value="{{ $coating->id }}">{{ $coating->name }}</option>
                     @endforeach
                 </x-select>
                 <x-select label="Alloy" name="alloy_id" required wire:model.live="alloy_id" :error="$errors->first('alloy_id')">

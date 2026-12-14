@@ -37,13 +37,6 @@ class PurchaseOrderForm extends DocumentForm
     /** @var array<int, string>|null Baris yang dikunci super user atau administrator (id => keterangan), dihitung sekali per permintaan. */
     private ?array $adminLockedNotesCache = null;
 
-    public function mount(?int $document = null): void
-    {
-        abort_if($document === null && $this->isWarehouseUser(), 403);
-
-        parent::mount($document);
-    }
-
     protected function modelClass(): string
     {
         return PurchaseOrder::class;
@@ -106,7 +99,10 @@ class PurchaseOrderForm extends DocumentForm
         ];
     }
 
-    /** User yang terikat gudang hanya mengubah baris divisi gudangnya. Header dan finalisasi bukan haknya. */
+    /**
+     * User yang terikat gudang boleh membuat PO baru (hanya draft, hanya baris divisi gudangnya).
+     * Setelah PO dibuat, ia hanya mengubah baris gudangnya. Header dan finalisasi bukan haknya.
+     */
     private function isWarehouseUser(): bool
     {
         return WarehouseAccess::isRestricted(auth()->user());
@@ -114,7 +110,7 @@ class PurchaseOrderForm extends DocumentForm
 
     protected function canEditHeader(): bool
     {
-        return ! $this->isWarehouseUser();
+        return $this->documentId === null || ! $this->isWarehouseUser();
     }
 
     protected function canPost(): bool
@@ -232,6 +228,55 @@ class PurchaseOrderForm extends DocumentForm
         }
     }
 
+    /**
+     * PO yang sudah memakai nomor kontrak ini untuk supplier yang sama. Dipakai untuk mengarahkan user
+     * ke PO yang ada (tambah baris di sana), bukan membuat PO kembar.
+     */
+    private function existingOrderForContract(): ?PurchaseOrder
+    {
+        $contract = trim((string) ($this->header['contract_no'] ?? ''));
+        $supplierId = (int) ($this->header['supplier_id'] ?? 0);
+
+        if ($contract === '' || $supplierId === 0) {
+            return null;
+        }
+
+        return PurchaseOrder::query()
+            ->where('supplier_id', $supplierId)
+            ->where('contract_no', $contract)
+            ->when($this->documentId, fn ($query) => $query->whereKeyNot($this->documentId))
+            ->first();
+    }
+
+    /**
+     * Tautan ke PO yang ada, hanya setelah penyimpanan ditolak karena nomor kontrak kembar.
+     *
+     * @return array{label: string, url: string}|null
+     */
+    private function duplicateContractOrder(): ?array
+    {
+        if (! $this->getErrorBag()->has('header.contract_no')) {
+            return null;
+        }
+
+        $order = $this->existingOrderForContract();
+
+        return $order === null ? null : [
+            'label' => $order->doc_no ?: 'Draft #'.$order->id,
+            'url' => route($this->routePrefix().'.edit', ['document' => $order->id]),
+        ];
+    }
+
+    protected function validationMessages(): array
+    {
+        $order = $this->existingOrderForContract();
+
+        return [
+            ...parent::validationMessages(),
+            'header.contract_no.unique' => 'Nomor kontrak ini sudah ada'.($order ? ' ('.($order->doc_no ?: 'draft #'.$order->id).')' : '').'. Buka PO yang ada dan tambahkan baris di sana.',
+        ];
+    }
+
     protected function assertSavable(): void
     {
         if (! $this->isWarehouseUser()) {
@@ -277,13 +322,16 @@ class PurchaseOrderForm extends DocumentForm
 
     protected function extraData(): array
     {
+        $duplicate = $this->duplicateContractOrder();
+
         if ($this->documentId === null || $this->status !== 'posted') {
-            return ['balances' => collect(), 'perPiece' => [], 'canClose' => false, 'showPreGoLive' => false];
+            return ['balances' => collect(), 'perPiece' => [], 'canClose' => false, 'showPreGoLive' => false, 'duplicateOrder' => $duplicate];
         }
 
         $balances = DB::table('vw_open_orders')->where('po_id', $this->documentId)->orderBy('line_no')->get();
 
         return [
+            'duplicateOrder' => $duplicate,
             'balances' => $balances,
             'perPiece' => Material::query()->whereIn('id', $balances->pluck('material_id'))->whereNotNull('weight_per_piece_kg')
                 ->pluck('weight_per_piece_kg', 'id')->map(fn (mixed $weight) => (float) $weight)->all(),

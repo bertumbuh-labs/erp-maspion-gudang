@@ -1,7 +1,10 @@
 <div>
-    <header class="mb-6">
-        <h1 class="type-page-title">Kartu stok</h1>
-        <p class="type-small mt-1">Riwayat semua gerakan satu bahan di satu gudang, dengan saldo berjalan. Jurnal pembalik ditandai.</p>
+    <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <h1 class="type-page-title">Kartu stok</h1>
+            <p class="type-small mt-1">Riwayat semua gerakan satu bahan di satu gudang, dengan saldo berjalan. Jurnal pembalik ditandai.</p>
+        </div>
+        <x-refresh-button />
     </header>
 
     <x-panel class="mb-6">

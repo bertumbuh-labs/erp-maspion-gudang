@@ -1,7 +1,10 @@
 <div>
-    <header class="mb-6">
-        <h1 class="type-page-title">Stok</h1>
-        <p class="type-small mt-1">Dihitung dari buku stok. Stok good dipakai untuk menghitung ketahanan, stok reject dipisah.</p>
+    <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <h1 class="type-page-title">Stok</h1>
+            <p class="type-small mt-1">Dihitung dari buku stok. Stok good dipakai untuk menghitung ketahanan, stok reject dipisah.</p>
+        </div>
+        <x-refresh-button />
     </header>
 
     <x-panel>

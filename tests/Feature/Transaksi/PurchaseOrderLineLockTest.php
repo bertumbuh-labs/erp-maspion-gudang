@@ -190,3 +190,51 @@ it('menolak perubahan dan penghapusan baris terkunci lewat tool MCP', function (
 
     expect((float) $this->lineTwo->refresh()->ordered_kg)->toBe(11000.0);
 });
+
+it('menghapus baris di tengah yang tidak terkunci, walau baris di atas dan bawahnya terkunci', function () {
+    $material = $this->lineOne->material_id;
+    $lineThree = $this->po->lines()->create(['line_no' => 3, 'division_id' => $this->lineOne->division_id, 'material_id' => $material, 'ordered_kg' => 5000]);
+
+    foreach ([$this->lineOne, $lineThree] as $line) {
+        $line->forceFill(['locked_at' => now(), 'locked_by' => $this->admin->id])->save();
+    }
+
+    actingAs($this->superUser);
+
+    editLockedPo()->call('removeLine', 1)->assertHasNoErrors()->call('save')->assertHasNoErrors();
+
+    expect($this->po->lines()->orderBy('line_no')->pluck('line_no')->all())->toBe([1, 3]);
+});
+
+it('tidak menghapus baris yang ditambah user lain sesudah halaman dimuat', function () {
+    actingAs($this->superUser);
+
+    $page = editLockedPo();
+    $added = $this->po->lines()->create(['line_no' => 3, 'division_id' => $this->lineOne->division_id, 'material_id' => $this->lineOne->material_id, 'ordered_kg' => 5000]);
+
+    $page->call('removeLine', 1)->set('lines.0.ordered_kg', '31000')->call('save');
+
+    expect($this->po->lines()->orderBy('line_no')->pluck('line_no')->all())->toBe([1, 3])
+        ->and($this->po->lines()->whereKey($added->id)->exists())->toBeTrue()
+        ->and((float) $this->lineOne->refresh()->ordered_kg)->toBe(31000.0);
+});
+
+it('membersihkan pesan galat saat baris dihapus supaya tidak pindah ke baris lain', function () {
+    actingAs($this->superUser);
+
+    editLockedPo()->set('lines.1.ordered_kg', '')->call('save')->assertHasErrors(['lines.1.ordered_kg'])
+        ->call('removeLine', 0)->assertHasNoErrors();
+});
+
+it('memberi kunci DOM baris yang memuat nomor urutnya, supaya baris di bawah baris yang dihapus dibuat ulang', function () {
+    actingAs($this->superUser);
+
+    $page = editLockedPo();
+    $key = $page->get('lines.1._key');
+
+    expect($page->html())->toContain('wire:key="line-'.$key.'-1"');
+
+    $page->call('removeLine', 0);
+
+    expect($page->html())->toContain('wire:key="line-'.$key.'-0"')->not->toContain('wire:key="line-'.$key.'-1"');
+});

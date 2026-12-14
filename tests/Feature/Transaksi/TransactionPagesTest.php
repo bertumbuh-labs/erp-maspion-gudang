@@ -14,6 +14,7 @@ use App\Livewire\Transaksi\TransferForm;
 use App\Models\Adjustment;
 use App\Models\AppNotification;
 use App\Models\Division;
+use App\Models\EditLock;
 use App\Models\Issue;
 use App\Models\Machine;
 use App\Models\Material;
@@ -201,6 +202,7 @@ it('hanya super user yang membatalkan dokumen posted, dengan alasan', function (
     actingAs($this->user);
     Livewire::test(ReceiptForm::class, ['document' => $receipt->id])->set('reason', 'salah input')->call('void')->assertForbidden();
 
+    EditLock::query()->delete(); // user biasa sudah meninggalkan halaman
     actingAs($this->superUser);
     Livewire::test(ReceiptForm::class, ['document' => $receipt->id])->call('void')->assertDispatched('toast');
     expect($receipt->refresh()->status)->toBe(DocumentStatus::Posted);
@@ -373,6 +375,7 @@ it('mengizinkan user membuat draft opname tetapi hanya super user yang memfinalk
     Livewire::test(AdjustmentForm::class, ['document' => $adjustment->id])->call('post')->assertForbidden();
     expect($adjustment->refresh()->status)->toBe(DocumentStatus::Draft);
 
+    EditLock::query()->delete(); // user biasa sudah meninggalkan halaman
     actingAs($this->superUser);
     Livewire::test(AdjustmentForm::class, ['document' => $adjustment->id])->call('post');
 

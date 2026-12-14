@@ -3,6 +3,7 @@
 namespace App\Livewire\Master;
 
 use App\Models\Alloy;
+use App\Models\Coating;
 use App\Models\Division;
 use App\Models\Machine;
 use App\Models\Material;
@@ -32,6 +33,7 @@ class Index extends Component
             ['Mesin', 'Mesin produksi per divisi', 'master.machines', Machine::class],
             ['Alloy', 'Jenis alloy dan density', 'master.alloys', Alloy::class],
             ['Temper', 'Kekerasan dan penulisan lainnya', 'master.tempers', Temper::class],
+            ['Coating', 'Warna lapisan bahan (Violet, Hijau, dan seterusnya)', 'master.coatings', Coating::class],
             ['Kelompok produk', 'Pengelompokan produk jadi', 'master.categories', ProductCategory::class],
         ];
 

@@ -108,7 +108,7 @@ PO dan kiriman memakai status yang sama, tetapi tidak menulis buku stok.
 |---|---|
 | Finalisasi | Semua user boleh finalkan penerimaan, pemakaian, transfer, konversi bahan, PO, kiriman. **Penyesuaian (opname/koreksi/scrap/reclass) hanya super user** |
 | Akses per gudang | User dengan `warehouse_id` terisi hanya bisa **membuat, edit, dan finalkan** dokumen di gudangnya, tetapi bisa **melihat** semua gudang. User tanpa `warehouse_id`, super user, dan administrator: semua gudang. Transfer dibuat oleh user gudang **asal**. **Pengecualian Order (PO)**: PO tidak terikat satu gudang, jadi user gudang hanya mengubah **baris** divisi gudangnya (menambah, mengubah, menghapus). Baris divisi gudang lain terkunci. Header PO, pembuatan PO baru, dan finalisasi hanya untuk user tanpa gudang, super user, dan administrator |
-| PO dan kiriman | Tidak terikat gudang. Semua user boleh membuat dan mengedit |
+| PO dan kiriman | Tidak terikat gudang. Semua user boleh membuat dan mengedit. User gudang boleh membuat PO baru, tetapi hanya dengan baris divisi gudangnya dan hanya sebagai draft. Header terkunci setelah dibuat, posting hanya oleh Super User atau Administrator. Nomor kontrak yang sudah ada (per supplier) ditolak dengan tautan ke PO yang ada |
 | Batal | Super user dan administrator |
 
 ---
@@ -406,6 +406,7 @@ Jika suatu saat datanya sangat besar, boleh ditambah tabel ringkasan `trx_stock_
 | `trx_document_counters` | Penghitung nomor dokumen per jenis, gudang, bulan (bagian 2) |
 | `trx_audit_logs` | Log audit: `user_id`, `action`, `table_name`, `record_id`, `old_values` jsonb, `new_values` jsonb, `ip`, `created_at`. Tidak diubah atau dihapus |
 | `trx_notifications` | Notifikasi di aplikasi (misalnya close short untuk administrator): `user_id` / `role`, `type`, `message`, `read_at`, `created_at` |
+| `trx_edit_locks` | Kunci edit (bagian 13): `lockable_type` (nama tabel), `lockable_id`, `user_id`, `token` halaman, `acquired_at`, `heartbeat_at`. Unik per record. Boleh dikosongkan kapan saja |
 | `trx_import_logs` | Log impor Excel (lihat dokumen 03) |
 | `trx_usage_history` | Ringkasan pemakaian bulanan sebelum go-live: `warehouse_id`, `material_id`, `period` (`2026-05`), `used_kg`. Hanya untuk rata-rata pemakaian, tidak masuk buku stok |
 | `app_settings` | Pengaturan yang bisa diubah administrator, bukan angka di kode: `receipt_variance_pct` (1), `default_lead_time_days` (90), `watch_factor` (1,25) |
@@ -476,7 +477,7 @@ User `erp_readonly` (untuk Claude/MCP) **hanya** diberi akses ke view `vw_` di a
 
 | Halaman | Isi utama | User | Super user | Admin |
 |---|---|:-:|:-:|:-:|
-| Order (PO) | Daftar kontrak, sisa order, detail per baris | user gudang: ubah baris divisi gudangnya saja. User tanpa gudang: buat, edit, finalkan | + batal, tutup sisa | semua |
+| Order (PO) | Daftar kontrak, sisa order, detail per baris | user gudang: buat draft PO dengan baris gudangnya, lalu ubah baris divisi gudangnya saja. User tanpa gudang: buat, edit, finalkan | + batal, tutup sisa | semua |
 | Kiriman | Daftar kontainer, ETA, isi per kontrak dan gudang | buat, edit, finalkan | + batal | semua |
 | Penerimaan | Input timbang, cek vs packing list | buat, edit, finalkan (gudangnya) | + batal | semua |
 | Pemakaian | Input harian per divisi dan mesin | buat, edit, finalkan (gudangnya) | + batal, finalisasi minus | semua |
@@ -487,6 +488,17 @@ User `erp_readonly` (untuk Claude/MCP) **hanya** diberi akses ke view `vw_` di a
 | Kunci periode | Daftar periode per gudang | | kunci | kunci, buka |
 
 **Kartu stok** (per bahan per gudang) wajib ada sejak phase 1: tanggal, nomor dokumen, masuk, keluar, saldo berjalan. Ini cara paling cepat menelusuri selisih stok.
+
+### Kunci edit (satu record, satu pengedit)
+
+Dokumen transaksi dan dialog edit master (termasuk komponen BOM dan parameter stok) hanya bisa diedit satu orang pada satu waktu, supaya editan tidak saling menimpa.
+
+- Siapa yang pertama membuka dokumen (atau dialog edit) memegang kunci. User lain melihat banner **"Sedang dibuka oleh [nama] sejak [jam]"**, form hanya-baca, dan tidak ada tombol timpa. Di daftar dokumen, nomor yang sedang dibuka diberi penanda yang sama. Di master, dialog edit tidak terbuka dan muncul toast berisi nama pemegang.
+- Server memeriksa kunci pada setiap simpan, hapus, batal, nonaktifkan. Tampilan hanya-baca hanyalah kemudahan, bukan pengaman.
+- Halaman yang terbuka mengirim denyut tiap 30 detik. Kunci lepas saat halaman ditutup, saat draft dihapus atau dialog ditutup, dan otomatis 2 menit setelah denyut berhenti (tab mati, koneksi putus). Tab yang masih terbuka tanpa aktivitas tetap memegang kunci.
+- User yang menunggu otomatis mendapat kunci begitu pemegangnya selesai, dan isi dokumen dimuat ulang. User yang sama yang membuka dokumen di tab lain mengambil kunci dari tab lamanya, dan tab lama menjadi hanya-baca.
+- Administrator dan Super User bisa **Ambil alih** dari banner dokumen, atau melepas paksa dari menu **Kunci edit**. Perubahan pemegang yang belum disimpan hilang, dan tindakannya tercatat di log audit (`lock_takeover`).
+- Draft buatan Claude tidak diubah lewat MCP selama dibuka manusia di ERP.
 
 ---
 

@@ -44,6 +44,7 @@ class RealMasterDataSeeder extends Seeder
             WarehouseSeeder::class,
             AlloySeeder::class,
             TemperSeeder::class,
+            CoatingSeeder::class,
             DivisionSeeder::class,
             SupplierSeeder::class,
             MachineSeeder::class,

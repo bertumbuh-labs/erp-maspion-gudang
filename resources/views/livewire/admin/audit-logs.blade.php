@@ -10,9 +10,12 @@
 @endphp
 
 <div class="flex flex-col gap-6">
-    <header>
-        <h1 class="type-page-title">Log audit</h1>
-        <p class="mt-1 type-body">Catatan siapa menambah, mengubah, menghapus, dan mengunduh data. Log ini hanya bisa dibaca, tidak bisa diubah atau dihapus. Password tidak pernah ditulis di sini.</p>
+    <header class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <h1 class="type-page-title">Log audit</h1>
+            <p class="mt-1 type-body">Catatan siapa menambah, mengubah, menghapus, dan mengunduh data. Log ini hanya bisa dibaca, tidak bisa diubah atau dihapus. Password tidak pernah ditulis di sini.</p>
+        </div>
+        <x-refresh-button />
     </header>
 
     <x-panel>
@@ -64,7 +67,12 @@
                 <tbody wire:key="audit-{{ $log->id }}" x-data="{ open: false }">
                     <tr>
                         <td class="whitespace-nowrap tabular-nums">{{ $log->created_at->translatedFormat('j M Y, H.i.s') }}</td>
-                        <td>{{ $log->user?->name ?? 'Sistem' }}</td>
+                        <td>
+                            {{ $log->user?->name ?? 'Sistem' }}
+                            @if ($log->impersonator)
+                                <span class="type-small block">oleh administrator {{ $log->impersonator->name }}</span>
+                            @endif
+                        </td>
                         <td>
                             <x-status :level="match ($log->action) { 'delete' => 'critical', 'update' => 'watch', 'create' => 'ok', default => 'neutral' }">{{ $actionLabels[$log->action] ?? $log->action }}</x-status>
                         </td>

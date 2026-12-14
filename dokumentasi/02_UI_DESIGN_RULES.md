@@ -269,6 +269,8 @@ Jangan pernah membuat hal berikut, kecuali administrator memintanya secara tertu
 | Konfirmasi | SweetAlert2 lewat `<x-button confirm="...">`. Lihat bagian 7.1 |
 | Notifikasi (toast) | Kanan bawah, latar gelap dengan kepala berwarna sesuai jenis (hijau berhasil, merah gagal, oranye perhatian, biru info), garis hitung mundur, berhenti bila disorot kursor, bisa ditutup. Hilang setelah 5 detik (galat 8 detik). Lihat bagian 7.1 |
 
+| Layar tunggu | Kotak kecil di tengah layar dengan bilah biru dan satu candaan dari developer (berganti tiap 3,5 detik). Muncul hanya bila permintaan ke server lebih dari 0,6 detik, bertahan minimal 0,6 detik, dan menutup klik supaya tombol tidak terpencet dua kali. Dilewati untuk pemuatan dashboard per bagian (kerangka abu-abu) dan bantuan AI. Daftar candaan di `resources/js/loading-jokes.js`, tampilan di `<x-loading-jokes />` |
+
 ### 7.1 Konfirmasi dan notifikasi (aturan baku)
 
 Dua mekanisme saja, tidak ada yang lain:

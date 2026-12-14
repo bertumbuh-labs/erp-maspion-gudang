@@ -10,6 +10,38 @@
 @endphp
 
 <div>
+    @if ($editLockPollSeconds !== null)
+        <x-edit-lock-guard :token="$editLockToken" :interval="$editLockPollSeconds" />
+    @endif
+
+    @if ($editLockBlocker || $lockLost)
+        <div role="status" class="sticky top-0 z-20 mb-6 flex flex-wrap items-start justify-between gap-3 rounded-control border border-watch bg-watch-soft p-4">
+            <p class="flex items-start gap-2 type-body">
+                <x-icon name="lock" class="mt-1 shrink-0 text-watch" />
+                <span>
+                    @if ($lockLost)
+                        <strong>Kunci edit Anda sudah lepas</strong>@if ($editLockBlocker), dan kini dokumen ini diedit oleh {{ $editLockBlocker->user->name }} sejak {{ $editLockBlocker->acquired_at->format('H:i') }}@endif.
+                        Perubahan yang belum disimpan tidak bisa disimpan. Muat ulang halaman untuk mengedit lagi.
+                    @else
+                        <strong>Sedang dibuka oleh {{ $editLockBlocker->user->name }}</strong> sejak {{ $editLockBlocker->acquired_at->format('H:i') }}.
+                        Anda hanya bisa melihat. Halaman ini otomatis bisa diedit begitu {{ $editLockBlocker->user->name }} selesai.
+                    @endif
+                </span>
+            </p>
+            @if ($canTakeOverEditLock && $editLockBlocker && ! $lockLost)
+                <x-button
+                    wire:click="takeOverEditLock"
+                    confirm="{{ $editLockBlocker->user->name }} akan kehilangan perubahan yang belum disimpan. Ambil alih hanya bila dia sudah tidak mengedit dokumen ini."
+                    confirm-title="Ambil alih dokumen ini?"
+                    confirm-label="Ya, ambil alih"
+                    confirm-danger
+                >
+                    Ambil alih
+                </x-button>
+            @endif
+        </div>
+    @endif
+
     <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
             <p class="type-small"><a href="{{ route($prefix.'.index') }}" class="text-anodize underline">{{ $title }}</a></p>
@@ -28,6 +60,7 @@
             @endif
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            <x-refresh-button :confirm="$canEdit && ! $isPosted ? 'Isian yang belum disimpan akan hilang.' : null" />
             @foreach ($exportLinks as $link)
                 <x-button :href="$link['url']">
                     <x-icon :name="$link['icon']" />
@@ -46,6 +79,12 @@
         <x-panel title="Header">
             @if ($canEdit && ! $headerEditable)
                 <p class="mb-3 type-small">Header hanya bisa diubah oleh user tanpa gudang atau Super User.</p>
+            @endif
+            @if (! empty($extra['duplicateOrder']))
+                <p class="mb-3 flex items-start gap-1 type-small text-critical!" role="alert">
+                    <x-icon name="circle-alert" class="mt-0.5 shrink-0" />
+                    <span>Kontrak ini sudah ada. <a href="{{ $extra['duplicateOrder']['url'] }}" class="font-semibold underline">Buka {{ $extra['duplicateOrder']['label'] }}</a> dan tambahkan baris di sana.</span>
+                </p>
             @endif
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 @foreach ($headerFields as $field)
@@ -83,7 +122,7 @@
                 <tbody>
                     @foreach ($lines as $index => $line)
                         @php($lineLocked = filled($line['id'] ?? null) && in_array((int) $line['id'], $lockedLineIds, true))
-                        <tr wire:key="line-{{ $line['_key'] }}">
+                        <tr wire:key="line-{{ $line['_key'] }}-{{ $index }}">
                             <td class="num whitespace-nowrap">
                                 {{ $index + 1 }}
                                 @if ($lineLocked)
@@ -98,6 +137,7 @@
                                         'model' => 'lines.'.$index.'.'.$field['name'],
                                         'disabled' => ! $canEdit || $lineLocked,
                                         'hideLabel' => true,
+                                        'rowKey' => $line['_key'],
                                         'error' => $errors->first('lines.'.$index.'.'.$field['name']),
                                     ])
                                 </td>

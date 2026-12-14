@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\Impersonation;
 use App\Services\UserAccounts;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
@@ -157,6 +158,27 @@ class Users extends Component
         $this->dispatch('toast', message: "{$user->name} diaktifkan.");
     }
 
+    /**
+     * Masuk sebagai user lain (hanya administrator). Aturan dan pencatatan audit ada di Impersonation.
+     */
+    public function impersonate(int $id): void
+    {
+        $this->authorizeManage();
+
+        $target = User::with('roles')->findOrFail($id);
+        $impersonation = app(Impersonation::class);
+
+        if ($reason = $impersonation->blockedReason(auth()->user(), $target)) {
+            $this->toastError($reason);
+
+            return;
+        }
+
+        $impersonation->start(auth()->user(), $target);
+
+        $this->redirectRoute('dashboard');
+    }
+
     public function closeDialog(): void
     {
         $this->showForm = false;
@@ -189,6 +211,7 @@ class Users extends Component
             'lockedWarehouse' => $editingSelf && ! $actor->isAdministrator(),
             'canManage' => fn (User $target): bool => $this->accounts()->canManage($actor, $target),
             'canEditProfile' => fn (User $target): bool => $this->accounts()->canEditProfile($actor, $target),
+            'canImpersonate' => fn (User $target): bool => app(Impersonation::class)->canImpersonate($actor, $target),
         ]);
     }
 

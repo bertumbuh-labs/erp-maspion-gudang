@@ -2,6 +2,7 @@
     $type = $field['type'] ?? 'text';
     $id = 'f-'.str_replace('.', '-', $model);
     $hideLabel ??= false;
+    $rowKey ??= null;
     $required = (bool) ($field['required'] ?? false);
     $live = $field['live'] ?? false;
     $noOptions = isset($field['emptyText']) && empty($field['options'] ?? []);
@@ -15,7 +16,8 @@
     @endunless
 
     @if ($type === 'material')
-        <livewire:transaksi.material-picker wire:model="{{ $model }}" :key="$id" :disabled="$disabled" :error="$error" />
+        {{-- Kunci memuat nomor urut dan _key baris, supaya setelah baris di atasnya dihapus pemilih dibuat ulang dengan nilai baris yang benar. --}}
+        <livewire:transaksi.material-picker wire:model="{{ $model }}" :key="$id.'-'.$rowKey" :disabled="$disabled" :error="$error" />
     @elseif ($type === 'select')
         @php
             $options = $field['options'] ?? [];

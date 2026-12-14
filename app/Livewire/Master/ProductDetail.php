@@ -3,6 +3,7 @@
 namespace App\Livewire\Master;
 
 use App\Enums\ProductComponentType;
+use App\Livewire\Concerns\HoldsEditLock;
 use App\Models\AuditLog;
 use App\Models\Division;
 use App\Models\Material;
@@ -18,6 +19,8 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class ProductDetail extends Component
 {
+    use HoldsEditLock;
+
     #[Locked]
     public int $productId;
 
@@ -119,6 +122,12 @@ class ProductDetail extends Component
 
         $component = ProductComponent::where('product_id', $this->productId)->findOrFail($id);
 
+        $this->releaseEditLock();
+
+        if (! $this->startEditing($component)) {
+            return;
+        }
+
         $this->divisionId = $component->division_id;
         $this->resetForm();
         $this->editingId = $component->id;
@@ -133,6 +142,10 @@ class ProductDetail extends Component
     public function save(): void
     {
         $this->authorizeUpdate();
+
+        if ($this->editingId && ! $this->holdsEditLockOrClose()) {
+            return;
+        }
 
         $validated = $this->validate([
             'component' => ['required', Rule::enum(ProductComponentType::class)],
@@ -175,13 +188,20 @@ class ProductDetail extends Component
     {
         $this->authorizeUpdate();
 
-        ProductComponent::where('product_id', $this->productId)->findOrFail($id)->delete();
+        $component = ProductComponent::where('product_id', $this->productId)->findOrFail($id);
+
+        if ($this->rejectIfLockedByOthers($component)) {
+            return;
+        }
+
+        $component->delete();
 
         $this->dispatch('toast', message: 'Komponen dihapus.');
     }
 
     public function closeDialog(): void
     {
+        $this->releaseEditLock();
         $this->showForm = false;
         $this->resetValidation();
     }

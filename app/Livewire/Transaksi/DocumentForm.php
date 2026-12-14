@@ -6,12 +6,15 @@ use App\Enums\DocumentStatus;
 use App\Enums\WeightUnit;
 use App\Livewire\Concerns\HandlesPieceWeights;
 use App\Livewire\Concerns\HandlesWeightUnit;
+use App\Livewire\Concerns\HoldsEditLock;
 use App\Models\Division;
+use App\Models\EditLock;
 use App\Models\Material;
 use App\Models\PurchaseOrder;
 use App\Models\Shipment;
 use App\Models\Supplier;
 use App\Models\Warehouse;
+use App\Services\EditLocks;
 use App\Services\Orders\OrderDocuments;
 use App\Services\Stock\PeriodLock;
 use App\Services\Stock\StockPoster;
@@ -51,9 +54,19 @@ abstract class DocumentForm extends Component
 {
     use HandlesPieceWeights;
     use HandlesWeightUnit;
+    use HoldsEditLock;
 
     #[Locked]
     public ?int $documentId = null;
+
+    /**
+     * Id baris tersimpan yang dihapus user di layar ini. Hanya baris ini yang dihapus saat simpan,
+     * jadi baris yang ditambah user lain sesudah halaman dimuat tidak ikut terhapus.
+     *
+     * @var list<int>
+     */
+    #[Locked]
+    public array $removedLineIds = [];
 
     #[Locked]
     public string $status = 'draft';
@@ -63,6 +76,14 @@ abstract class DocumentForm extends Component
 
     /** @var list<array<string, mixed>> */
     public array $lines = [];
+
+    /**
+     * True bila halaman ini tadinya memegang kunci edit tetapi kini sudah lepas (diambil alih atau
+     * halaman lama tidak aktif). Halaman tidak merebut kunci kembali sendiri supaya dua tab milik
+     * user yang sama tidak saling merebut. Muat ulang halaman untuk mengedit lagi.
+     */
+    #[Locked]
+    public bool $lockLost = false;
 
     /** Alasan membatalkan dokumen final. */
     public string $reason = '';
@@ -214,6 +235,81 @@ abstract class DocumentForm extends Component
 
         $this->documentId = $document;
         $this->loadDocument();
+
+        if ($this->hasEditPermission()) {
+            $this->acquireEditLock($this->existing());
+        }
+    }
+
+    /**
+     * Denyut kunci edit (wire:poll). Pemegang kunci memperpanjangnya. Halaman yang menunggu karena
+     * dokumen sedang diedit orang lain mengambil kunci begitu bebas, lalu memuat ulang isi dokumen
+     * karena isinya mungkin sudah diubah pemegang sebelumnya.
+     */
+    public function keepEditLock(): void
+    {
+        if ($this->documentId === null || ! $this->hasEditPermission()) {
+            $this->skipRender();
+
+            return;
+        }
+
+        $document = $this->modelClass()::find($this->documentId);
+
+        if ($document === null) {
+            $this->skipRender();
+
+            return;
+        }
+
+        if ($this->editLockTable !== null) {
+            if ($this->editLocks()->renew($document, $this->editLockToken)) {
+                $this->skipRender();
+
+                return;
+            }
+
+            $this->editLockTable = null;
+            $this->editLockId = null;
+            $this->lockLost = true;
+            $this->dispatch('toast', message: 'Kunci edit Anda sudah lepas. Muat ulang halaman untuk mengedit lagi.', kind: 'error');
+
+            return;
+        }
+
+        if ($this->lockLost) {
+            return;
+        }
+
+        if ($this->acquireEditLock($document) === null) {
+            $this->loadDocument();
+            $this->dispatch('toast', message: 'Dokumen selesai diedit orang lain dan kini bisa Anda edit. Isinya sudah dimuat ulang.');
+        }
+    }
+
+    /**
+     * Administrator dan Super User mengambil alih kunci dari pemegangnya. Perubahan yang belum
+     * disimpan pemegang sebelumnya tidak ikut, jadi isi dokumen dimuat ulang dari database.
+     */
+    public function takeOverEditLock(): void
+    {
+        $this->guard(function (): void {
+            abort_unless($this->documentId !== null && $this->hasEditPermission(), 403);
+
+            $document = $this->existing();
+
+            if ($this->editLockToken === '') {
+                $this->editLockToken = Str::random(40);
+            }
+
+            $this->editLocks()->takeOver($document, auth()->user(), $this->editLockToken);
+
+            $this->editLockTable = $document->getTable();
+            $this->editLockId = (int) $document->getKey();
+            $this->lockLost = false;
+            $this->loadDocument();
+            $this->dispatch('toast', message: 'Anda mengambil alih dokumen ini. Isinya dimuat ulang dari yang tersimpan.');
+        });
     }
 
     public function updatedHeader(mixed $value, string $key): void
@@ -309,8 +405,15 @@ abstract class DocumentForm extends Component
         abort_unless($this->canEdit(), 403);
         abort_if($this->isLineLocked($this->lines[$index] ?? []), 403);
 
+        if (filled($this->lines[$index]['id'] ?? null)) {
+            $this->removedLineIds[] = (int) $this->lines[$index]['id'];
+        }
+
         unset($this->lines[$index]);
         $this->lines = array_values($this->lines);
+
+        // Pesan galat tersimpan per nomor urut baris, jadi ikut bergeser kalau tidak dibersihkan.
+        $this->resetValidation();
     }
 
     public function save(): void
@@ -363,6 +466,8 @@ abstract class DocumentForm extends Component
 
             abort_unless($user->can('trx.void'), 403);
 
+            $this->assertNotLockedByOthers($document);
+
             if ($document::documentType()->isStockDocument()) {
                 app(StockPoster::class)->void($document, $user, trim($this->reason), trim($this->negativeReason) !== '');
             } else {
@@ -370,6 +475,7 @@ abstract class DocumentForm extends Component
             }
 
             $this->reason = '';
+            $this->releaseEditLock();
             $this->finish($document, 'Dokumen dibatalkan.');
         });
     }
@@ -379,7 +485,8 @@ abstract class DocumentForm extends Component
         $this->guard(function (): void {
             $document = $this->existing();
 
-            abort_unless($this->canEdit(), 403);
+            abort_unless($this->hasEditPermission(), 403);
+            $this->assertHoldsEditLock();
 
             if (! $document->isDraft()) {
                 throw new StockException('Hanya draft yang bisa dihapus. Dokumen final dibatalkan, bukan dihapus.');
@@ -389,6 +496,7 @@ abstract class DocumentForm extends Component
             $this->assertDiscardable($document);
 
             DB::transaction(fn () => $document->delete());
+            $this->releaseEditLock();
 
             session()->flash('status', 'Draft dihapus.');
             $this->redirectRoute($this->routePrefix().'.index');
@@ -432,6 +540,9 @@ abstract class DocumentForm extends Component
             'extraView' => $this->extraView(),
             'extra' => $this->extraData(),
             'exportLinks' => $this->exportLinks(),
+            'editLockBlocker' => $this->currentEditLockBlocker(),
+            'editLockPollSeconds' => $this->documentId !== null && $this->hasEditPermission() ? ($this->editLockTable !== null ? 30 : 10) : null,
+            'canTakeOverEditLock' => EditLocks::canManage(auth()->user()),
         ])->title($this->title());
     }
 
@@ -450,7 +561,11 @@ abstract class DocumentForm extends Component
         return $this->modelClass()::documentType()->isStockDocument();
     }
 
-    protected function canEdit(): bool
+    /**
+     * Boleh mengubah dokumen ini menurut hak akses, status, dan gudangnya (belum memperhitungkan
+     * apakah orang lain sedang mengedit).
+     */
+    protected function hasEditPermission(): bool
     {
         $user = auth()->user();
 
@@ -473,6 +588,29 @@ abstract class DocumentForm extends Component
         return $document !== null && WarehouseAccess::canWrite($user, $document->accessWarehouseId());
     }
 
+    /**
+     * Boleh mengubah dokumen ini: punya hak akses dan memegang kunci edit. Dokumen yang sedang
+     * diedit orang lain hanya bisa dilihat.
+     */
+    protected function canEdit(): bool
+    {
+        return $this->hasEditPermission() && ($this->documentId === null || $this->holdsEditLock());
+    }
+
+    /**
+     * Pemegang kunci lain yang membuat halaman ini hanya-baca, atau null.
+     */
+    protected function currentEditLockBlocker(): ?EditLock
+    {
+        if ($this->documentId === null || $this->editLockTable !== null || ! $this->hasEditPermission()) {
+            return null;
+        }
+
+        $document = $this->modelClass()::find($this->documentId);
+
+        return $document === null ? null : $this->editLocks()->blockerFor($document, $this->editLockToken);
+    }
+
     protected function canPost(): bool
     {
         $user = auth()->user();
@@ -485,7 +623,11 @@ abstract class DocumentForm extends Component
      */
     protected function persist(): Model
     {
-        abort_unless($this->canEdit(), 403);
+        abort_unless($this->hasEditPermission(), 403);
+
+        if ($this->documentId !== null) {
+            $this->assertHoldsEditLock();
+        }
 
         $this->validate($this->validationRules(), $this->validationMessages(), $this->validationAttributes());
         $this->assertSavable();
@@ -561,7 +703,7 @@ abstract class DocumentForm extends Component
             $keep[] = $document->lines()->create($attributes)->getKey();
         }
 
-        $existing->except($keep)->each(fn (Model $line) => $line->delete());
+        $existing->only($this->removedLineIds)->except($keep)->each(fn (Model $line) => $line->delete());
     }
 
     /** @return array<string, mixed> */
@@ -637,6 +779,7 @@ abstract class DocumentForm extends Component
         }
 
         $this->lines = $document->lines()->orderBy('id')->get()->map(fn (Model $line): array => $this->lineRow($line))->all();
+        $this->removedLineIds = [];
     }
 
     /**

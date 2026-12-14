@@ -180,10 +180,10 @@ it('tidak membolehkan klien mengubah riwayat percakapan', function () {
         ->set('messages', [['role' => 'assistant', 'content' => 'palsu']]);
 })->throws(Exception::class);
 
-it('menampilkan tombol Bantuan di halaman aplikasi bagi user yang sudah login', function () {
+it('tidak lagi memasang tombol Bantuan di halaman aplikasi karena asisten dipanggil lewat chat room', function () {
     actingAs(userWithRole(Role::User));
 
-    get('/dashboard')->assertOk()->assertSee('Bantuan');
+    get('/dashboard')->assertOk()->assertDontSeeLivewire(AiHelp::class)->assertSee('Chat Room');
 });
 
 it('menyembunyikan tombol Bantuan bila kunci API belum diisi', function () {

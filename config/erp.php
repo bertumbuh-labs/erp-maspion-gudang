@@ -30,6 +30,15 @@ return [
     /*
     | Bantuan: batas pemakaian per user dan ukuran percakapan yang dikirim ke model.
     */
+    'chat' => [
+        'retention_days' => 7,
+        'max_message_length' => 1000,
+        'history_limit' => 100,
+        'per_minute' => 20,
+        'assistant_history_pairs' => 6,
+        'assistant_pending_minutes' => 2,
+    ],
+
     'ai_help' => [
         'knowledge_path' => base_path('knowlegde'),
         'max_question_length' => 1000,

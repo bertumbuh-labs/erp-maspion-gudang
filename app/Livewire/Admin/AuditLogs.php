@@ -67,6 +67,9 @@ class AuditLogs extends Component
         'update' => 'Ubah',
         'delete' => 'Hapus',
         'export' => 'Unduh',
+        'impersonate_start' => 'Masuk sebagai user',
+        'impersonate_stop' => 'Kembali ke akun sendiri',
+        'lock_takeover' => 'Ambil alih kunci edit',
     ];
 
     /**
@@ -75,7 +78,7 @@ class AuditLogs extends Component
     private function logQuery(): Builder
     {
         return AuditLog::query()
-            ->with('user:id,name')
+            ->with(['user:id,name', 'impersonator:id,name'])
             ->when($this->userId !== '', fn (Builder $query) => $query->where('user_id', (int) $this->userId))
             ->when($this->action !== '', fn (Builder $query) => $query->where('action', $this->action))
             ->when($this->table !== '', fn (Builder $query) => $query->where('table_name', $this->table))

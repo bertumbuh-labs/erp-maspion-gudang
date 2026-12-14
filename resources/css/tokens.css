@@ -40,6 +40,7 @@
     /* Warna status: hanya untuk menyatakan status */
     --ok: #2c7a4b;
     --watch: #8f5b00;
+    --watch-soft: #fdebd0;
     --critical: #b3261e;
 
     /* Oranye terang untuk kepala toast peringatan di atas latar gelap. `--watch` terlalu gelap di sana. */
@@ -67,6 +68,7 @@
     --color-on-anodize: var(--on-anodize);
     --color-ok: var(--ok);
     --color-watch: var(--watch);
+    --color-watch-soft: var(--watch-soft);
     --color-watch-vivid: var(--watch-vivid);
     --color-critical: var(--critical);
     --color-transparent: transparent;

@@ -1,7 +1,10 @@
 <div>
-    <header class="mb-6">
-        <h1 class="type-page-title">Kunci periode</h1>
-        <p class="type-small mt-1">Periode yang terkunci menolak pembuatan, perubahan, dan pembatalan penerimaan, pemakaian, transfer, dan opname. PO dan kiriman tidak terpengaruh.</p>
+    <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <h1 class="type-page-title">Kunci periode</h1>
+            <p class="type-small mt-1">Periode yang terkunci menolak pembuatan, perubahan, dan pembatalan penerimaan, pemakaian, transfer, dan opname. PO dan kiriman tidak terpengaruh.</p>
+        </div>
+        <x-refresh-button />
     </header>
 
     <x-panel>

@@ -8,6 +8,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
 /**
@@ -29,6 +30,29 @@ class AiHelpAssistant
     public function isConfigured(): bool
     {
         return filled(config('services.anthropic.key'));
+    }
+
+    /**
+     * Catat satu pertanyaan ke batas per menit dan per hari milik user (dipakai bersama oleh
+     * jendela Bantuan dan chat room). Mengembalikan pesan penolakan bila batas sudah tercapai.
+     */
+    public function throttle(int $userId): ?string
+    {
+        $minuteKey = "ai-help:minute:{$userId}";
+        $dayKey = "ai-help:day:{$userId}";
+
+        if (RateLimiter::tooManyAttempts($minuteKey, (int) config('erp.ai_help.per_minute'))) {
+            return 'Terlalu cepat. Tunggu sebentar lalu tanya lagi.';
+        }
+
+        if (RateLimiter::tooManyAttempts($dayKey, (int) config('erp.ai_help.per_day'))) {
+            return 'Batas pertanyaan hari ini sudah tercapai. Coba lagi besok.';
+        }
+
+        RateLimiter::hit($minuteKey, 60);
+        RateLimiter::hit($dayKey, 86400);
+
+        return null;
     }
 
     /**

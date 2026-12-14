@@ -159,6 +159,35 @@
     animation: toast-progress linear forwards;
 }
 
+/* Bilah tunggu pada layar candaan (x-loading-jokes): garis biru bergerak bolak-balik. */
+@keyframes loading-bar {
+    from {
+        transform: translateX(-100%);
+    }
+
+    to {
+        transform: translateX(250%);
+    }
+}
+
+.loading-bar {
+    position: relative;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--anodize-soft);
+}
+
+.loading-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 40%;
+    border-radius: 2px;
+    background: var(--anodize);
+    animation: loading-bar 1.1s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     ::after,

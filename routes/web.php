@@ -1,13 +1,16 @@
 <?php
 
+use App\Http\Controllers\EditLockReleaseController;
 use App\Http\Controllers\LogoutController;
 use App\Http\Controllers\PurchaseOrderExportController;
 use App\Http\Controllers\ReceiptExportController;
 use App\Http\Controllers\ShipmentExportController;
 use App\Http\Controllers\StockDocumentExportController;
 use App\Http\Controllers\StockReportExportController;
+use App\Http\Controllers\StopImpersonationController;
 use App\Livewire\Admin\AuditLogs;
 use App\Livewire\Admin\ClaudeAccess;
+use App\Livewire\Admin\EditLockList;
 use App\Livewire\Admin\Settings;
 use App\Livewire\Admin\Users;
 use App\Livewire\Auth\ChangePassword;
@@ -33,6 +36,8 @@ Route::get('/login', Login::class)
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', LogoutController::class)->name('logout');
+    Route::post('/kunci-edit/lepas', EditLockReleaseController::class)->name('edit-locks.release');
+    Route::post('/admin/users/kembali', StopImpersonationController::class)->name('impersonate.stop');
 
     Route::get('/password/change', ChangePassword::class)
         ->middleware('active')
@@ -55,6 +60,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/mesin', Master\Machines::class)->name('machines');
             Route::get('/alloy', Master\Alloys::class)->name('alloys');
             Route::get('/temper', Master\Tempers::class)->name('tempers');
+            Route::get('/coating', Master\Coatings::class)->name('coatings');
             Route::get('/kelompok-produk', Master\ProductCategories::class)->name('categories');
         });
 
@@ -114,6 +120,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/admin/audit', AuditLogs::class)
             ->middleware('permission:audit.view')
             ->name('admin.audit');
+
+        Route::get('/admin/kunci-edit', EditLockList::class)->name('admin.edit-locks');
 
         Route::get('/admin/pengaturan', Settings::class)
             ->middleware('permission:settings.manage')

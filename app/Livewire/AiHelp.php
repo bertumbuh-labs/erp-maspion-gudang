@@ -5,7 +5,6 @@ namespace App\Livewire;
 use App\Services\AiHelp\AiHelpAssistant;
 use App\Services\AiHelp\AiHelpException;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -53,7 +52,9 @@ class AiHelp extends Component
             return;
         }
 
-        if ($this->tooManyAttempts($user->id)) {
+        if (($throttled = $assistant->throttle($user->id)) !== null) {
+            $this->dispatch('toast', message: $throttled, kind: 'error');
+
             return;
         }
 
@@ -96,28 +97,5 @@ class AiHelp extends Component
                 'Apa bedanya Draft dan Final?',
             ],
         ]);
-    }
-
-    private function tooManyAttempts(int $userId): bool
-    {
-        $minuteKey = "ai-help:minute:{$userId}";
-        $dayKey = "ai-help:day:{$userId}";
-
-        if (RateLimiter::tooManyAttempts($minuteKey, (int) config('erp.ai_help.per_minute'))) {
-            $this->dispatch('toast', message: 'Terlalu cepat. Tunggu sebentar lalu tanya lagi.', kind: 'error');
-
-            return true;
-        }
-
-        if (RateLimiter::tooManyAttempts($dayKey, (int) config('erp.ai_help.per_day'))) {
-            $this->dispatch('toast', message: 'Batas pertanyaan hari ini sudah tercapai. Coba lagi besok.', kind: 'error');
-
-            return true;
-        }
-
-        RateLimiter::hit($minuteKey, 60);
-        RateLimiter::hit($dayKey, 86400);
-
-        return false;
     }
 }

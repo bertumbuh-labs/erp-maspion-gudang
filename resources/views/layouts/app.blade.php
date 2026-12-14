@@ -1,6 +1,9 @@
 @php
     $user = auth()->user();
-    $locked = $user?->must_change_password;
+    $impersonating = \App\Services\Impersonation::isActive();
+    $impersonator = $impersonating ? app(\App\Services\Impersonation::class)->impersonator() : null;
+    // Administrator yang menyamar tidak ikut terkunci oleh kewajiban ganti password milik user itu.
+    $locked = $user?->must_change_password && ! $impersonating;
     $unreadNotifications = $locked || ! $user ? 0 : \App\Models\AppNotification::query()
         ->whereNull('read_at')
         ->where(fn ($query) => $query->where('user_id', $user->id)->orWhereIn('role', $user->getRoleNames()->all()))
@@ -165,6 +168,15 @@
                             >Log audit</a>
                         </li>
                     @endcan
+                    @if (\App\Services\EditLocks::canManage(auth()->user()))
+                        <li x-show="matches('kunci edit sedang diedit dokumen')">
+                            <a
+                                href="{{ route('admin.edit-locks') }}"
+                                @if (request()->routeIs('admin.edit-locks')) aria-current="page" @endif
+                                @class([$linkBase, 'border-anodize bg-anodize-soft font-semibold text-anodize' => request()->routeIs('admin.edit-locks'), 'border-transparent' => ! request()->routeIs('admin.edit-locks')])
+                            >Kunci edit</a>
+                        </li>
+                    @endif
                     @can('settings.manage')
                         <li x-show="matches('pengaturan setting kop dokumen perusahaan')">
                             <a
@@ -194,7 +206,7 @@
                     <p class="truncate type-small">{{ $user?->roleLabel() }}</p>
                 </div>
                 <div class="-mr-2 flex shrink-0 items-center">
-                    @unless ($locked)
+                    @unless ($locked || $impersonating)
                         <a
                             href="{{ route('password.change') }}"
                             title="Ganti password"
@@ -262,6 +274,16 @@
         </div>
     </aside>
 
+    @if ($impersonating)
+        <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-critical px-4 py-2 text-center type-body font-semibold text-on-anodize lg:pl-sidebar" role="status">
+            <span>Anda sedang masuk sebagai {{ $user?->name }}{{ $impersonator ? ' (administrator: '.$impersonator->name.')' : '' }}. Semua tindakan tercatat di log audit.</span>
+            <form method="POST" action="{{ route('impersonate.stop') }}">
+                @csrf
+                <button type="submit" class="h-8 rounded-control border border-on-anodize px-3 type-body font-semibold">Kembali ke akun saya</button>
+            </form>
+        </div>
+    @endif
+
     @if (config('database.connections.pgsql.database') !== config('erp.databases.prod'))
         <div class="bg-watch px-4 py-2 text-center type-body font-semibold text-on-anodize lg:pl-sidebar" role="status">
             Mode percobaan: data di sini bukan data asli.
@@ -274,9 +296,12 @@
         </div>
     </main>
 
-    @if ($user && ! $locked && filled(config('services.anthropic.key')))
-        <livewire:ai-help :page="$title ?? null" />
+    {{-- Asisten Bantuan sekarang dipanggil lewat chat room (@ai / @bantuan), jadi jendela Bantuan tidak dipasang lagi. --}}
+    @if ($user && ! $locked && ! $impersonating)
+        <livewire:chat-panel />
     @endif
+
+    <x-loading-jokes />
 
     <x-toaster />
 

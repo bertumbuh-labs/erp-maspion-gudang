@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Passport\Contracts\OAuthenticatable;
@@ -57,6 +58,14 @@ class User extends Authenticatable implements OAuthenticatable
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    /**
+     * Pesan chat yang disimpan user ini (pribadi, tidak terlihat user lain).
+     */
+    public function savedChatMessages(): BelongsToMany
+    {
+        return $this->belongsToMany(ChatMessage::class, 'chat_saved_messages', 'user_id', 'chat_message_id');
     }
 
     public function role(): ?Role

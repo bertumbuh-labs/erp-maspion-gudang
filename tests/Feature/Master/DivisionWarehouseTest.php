@@ -6,6 +6,7 @@ use App\Livewire\Transaksi\IssueForm;
 use App\Livewire\Transaksi\PurchaseOrderForm;
 use App\Models\AuditLog;
 use App\Models\Division;
+use App\Models\EditLock;
 use App\Models\Material;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
@@ -95,6 +96,7 @@ it('mengizinkan user dari gudang mana pun yang terhubung mengubah baris PO divis
 
     expect((float) $sharedLine->refresh()->ordered_kg)->toBe(1500.0);
 
+    EditLock::query()->delete(); // user pertama sudah meninggalkan halaman
     actingAs(userWithRole(Role::User, ['warehouse_id' => $this->lokal->id]));
 
     Livewire::test(PurchaseOrderForm::class, ['document' => $po->id])

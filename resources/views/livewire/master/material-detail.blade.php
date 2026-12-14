@@ -1,11 +1,14 @@
 <div>
-    <header class="mb-6">
-        <p class="type-small">
-            <a href="{{ route('master.index') }}" class="text-anodize underline">Master data</a> /
-            <a href="{{ route('master.materials') }}" class="text-anodize underline">Bahan baku</a>
-        </p>
-        <h1 class="type-page-title">{{ $material->display_name }}</h1>
-        <p class="type-small num">{{ $material->code }}</p>
+    <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <p class="type-small">
+                <a href="{{ route('master.index') }}" class="text-anodize underline">Master data</a> /
+                <a href="{{ route('master.materials') }}" class="text-anodize underline">Bahan baku</a>
+            </p>
+            <h1 class="type-page-title">{{ $material->display_name }}</h1>
+            <p class="type-small num">{{ $material->code }}</p>
+        </div>
+        <x-refresh-button />
     </header>
 
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -14,6 +17,7 @@
             <dl class="grid grid-cols-[10rem_1fr] gap-y-2 type-body">
                 <dt class="text-mill">Bentuk</dt><dd>{{ $material->form->label() }}</dd>
                 <dt class="text-mill">Jenis cor</dt><dd>{{ $material->cast_type?->label() ?? 'Belum diketahui' }}</dd>
+                <dt class="text-mill">Coating</dt><dd>{{ $material->coating->name }}</dd>
                 @if ($material->legacy_codes)
                     <dt class="text-mill">Kode lama gudang</dt><dd class="num">{{ $material->legacy_codes }}</dd>
                 @endif
@@ -121,6 +125,10 @@
             </tbody>
         </x-table>
     </x-panel>
+
+    @if ($showForm && $editingId)
+        <x-edit-lock-guard :token="$editLockToken" />
+    @endif
 
     <x-dialog :show="$showForm" :title="$editingId ? 'Edit parameter stok' : 'Tambah parameter stok'">
         <form wire:submit="save" class="flex flex-col gap-4" novalidate>

@@ -5,6 +5,7 @@ namespace App\Livewire\Master;
 use App\Enums\MovementClass;
 use App\Enums\WeightUnit;
 use App\Livewire\Concerns\HandlesWeightUnit;
+use App\Livewire\Concerns\HoldsEditLock;
 use App\Models\Material;
 use App\Models\MaterialStockParam;
 use App\Models\Supplier;
@@ -18,6 +19,7 @@ use Livewire\Component;
 class MaterialDetail extends Component
 {
     use HandlesWeightUnit;
+    use HoldsEditLock;
 
     #[Locked]
     public int $materialId;
@@ -57,6 +59,12 @@ class MaterialDetail extends Component
 
         $param = MaterialStockParam::where('material_id', $this->materialId)->findOrFail($id);
 
+        $this->releaseEditLock();
+
+        if (! $this->startEditing($param)) {
+            return;
+        }
+
         $this->resetForm();
         $this->editingId = $param->id;
         $this->warehouse_id = $param->warehouse_id;
@@ -70,6 +78,10 @@ class MaterialDetail extends Component
     public function save(): void
     {
         $this->authorizeUpdate();
+
+        if ($this->editingId && ! $this->holdsEditLockOrClose()) {
+            return;
+        }
 
         $max = $this->unit()->fromKg(9999999);
 
@@ -112,20 +124,27 @@ class MaterialDetail extends Component
     {
         $this->authorizeUpdate();
 
-        MaterialStockParam::where('material_id', $this->materialId)->findOrFail($id)->delete();
+        $param = MaterialStockParam::where('material_id', $this->materialId)->findOrFail($id);
+
+        if ($this->rejectIfLockedByOthers($param)) {
+            return;
+        }
+
+        $param->delete();
 
         $this->dispatch('toast', message: 'Parameter stok dihapus.');
     }
 
     public function closeDialog(): void
     {
+        $this->releaseEditLock();
         $this->showForm = false;
         $this->resetValidation();
     }
 
     public function render()
     {
-        $material = Material::with(['alloy', 'temper'])->findOrFail($this->materialId);
+        $material = Material::with(['alloy', 'temper', 'coating'])->findOrFail($this->materialId);
 
         return view('livewire.master.material-detail', [
             'material' => $material,

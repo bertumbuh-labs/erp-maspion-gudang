@@ -57,7 +57,7 @@ Setiap user bisa terikat ke satu gudang (diatur administrator di Kelola user).
 
 - User **terikat gudang**: bisa **melihat** semua gudang, tetapi hanya bisa **membuat, mengedit, dan memfinalkan** dokumen di gudangnya sendiri. Untuk **Transfer**, yang dihitung adalah **gudang asal**.
 - User **tanpa gudang**, **Super User**, dan **Administrator**: bisa menulis di semua gudang.
-- **PO dan Kiriman tidak terikat gudang.** Semua user boleh membuat dan mengeditnya.
+- **PO dan Kiriman tidak terikat gudang.** Semua user boleh membuat dan mengeditnya. Khusus user terikat gudang: boleh membuat PO baru, tetapi hanya dengan baris untuk gudangnya sendiri dan hanya sebagai draft. Header terkunci setelah PO dibuat, dan memfinalkan PO tetap oleh Super User atau Administrator. Bila nomor kontrak sudah ada untuk supplier itu, sistem menolak dan menunjukkan PO yang ada supaya baris ditambahkan di sana.
 - Pesan jika melanggar: "Anda hanya bisa mengubah dokumen di gudang Anda sendiri."
 
 ## 4. Login, logout, password

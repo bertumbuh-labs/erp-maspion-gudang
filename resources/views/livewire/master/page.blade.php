@@ -5,6 +5,7 @@
             <h1 class="type-page-title">{{ $title }}</h1>
         </div>
         <div class="flex flex-wrap gap-2">
+            <x-refresh-button />
             <x-button wire:click="export">
                 <x-icon name="download" />
                 Ekspor CSV
@@ -75,6 +76,10 @@
             </tbody>
         </x-table>
     </x-panel>
+
+    @if ($showForm && $editingId)
+        <x-edit-lock-guard :token="$editLockToken" />
+    @endif
 
     <x-dialog :show="$showForm" :title="($editingId ? 'Edit ' : 'Tambah ').$singular">
         <form wire:submit="save" class="flex flex-col gap-4" novalidate>

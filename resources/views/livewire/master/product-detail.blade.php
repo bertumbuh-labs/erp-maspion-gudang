@@ -1,13 +1,16 @@
 <div>
-    <header class="mb-6">
-        <p class="type-small">
-            <a href="{{ route('master.index') }}" class="text-anodize underline">Master data</a> /
-            <a href="{{ route('master.products') }}" class="text-anodize underline">Produk</a>
-        </p>
-        <h1 class="type-page-title">{{ $product->name }}</h1>
-        <p class="type-small">
-            <span class="num">{{ $product->code }}</span> · {{ $product->category->name }} · {{ $divisions->pluck('code')->implode(', ') ?: 'belum ada divisi' }}@if ($product->size_label) · {{ $product->size_label }}@endif · Nama {{ strtolower($product->name_status->label()) }}
-        </p>
+    <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <p class="type-small">
+                <a href="{{ route('master.index') }}" class="text-anodize underline">Master data</a> /
+                <a href="{{ route('master.products') }}" class="text-anodize underline">Produk</a>
+            </p>
+            <h1 class="type-page-title">{{ $product->name }}</h1>
+            <p class="type-small">
+                <span class="num">{{ $product->code }}</span> · {{ $product->category->name }} · {{ $divisions->pluck('code')->implode(', ') ?: 'belum ada divisi' }}@if ($product->size_label) · {{ $product->size_label }}@endif · Nama {{ strtolower($product->name_status->label()) }}
+            </p>
+        </div>
+        <x-refresh-button />
     </header>
 
     <x-panel>
@@ -141,6 +144,10 @@
             </tbody>
         </x-table>
     </x-panel>
+
+    @if ($showForm && $editingId)
+        <x-edit-lock-guard :token="$editLockToken" />
+    @endif
 
     <x-dialog :show="$showForm" :title="$editingId ? 'Edit komponen' : 'Tambah komponen'">
         <form wire:submit="save" class="flex flex-col gap-4" novalidate>

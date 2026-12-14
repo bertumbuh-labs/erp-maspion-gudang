@@ -5,6 +5,7 @@ namespace App\Livewire\Transaksi;
 use App\Enums\DocumentStatus;
 use App\Livewire\Concerns\HandlesWeightUnit;
 use App\Models\Warehouse;
+use App\Services\EditLocks;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Attributes\Layout;
@@ -136,6 +137,7 @@ abstract class DocumentIndex extends Component
             'title' => $this->pageTitle(),
             'columns' => $this->columns(),
             'documents' => $documents,
+            'editLocks' => app(EditLocks::class)->activeFor((new ($this->modelClass()))->getTable(), $documents->pluck('id')->map(fn ($id): int => (int) $id)->all()),
             'canCreate' => $this->canCreate(),
             'prefix' => $this->routePrefix(),
             'statuses' => DocumentStatus::cases(),
